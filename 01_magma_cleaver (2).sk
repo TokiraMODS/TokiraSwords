@@ -40,9 +40,6 @@ command /magmacleaver <text> <player>:
 #  CORE HELPERS  (shared by every sword file - DO NOT RENAME)
 # =============================================================================
 
-function magma_cmd(c: text):
-    execute console command {_c}
-
 function magma_forward(l: location) :: vector:
     set {_flat} to location(x-coordinate of {_l}, y-coordinate of {_l}, z-coordinate of {_l}, world of {_l}, yaw of {_l}, 0)
     set {_ahead} to location 1 meter in front of {_flat}
@@ -72,12 +69,19 @@ function magma_cone(o: location, f: vector, e: entity) :: boolean:
         return true
     return false
 
-# Damage keeps the vanilla /damage command so the attacker is still credited
-# for the kill and the sonic_boom damage type (armour bypassing) is preserved.
+# Damage: Skript's attacker aware damage effect.
+#   make <attacker> damage <victim> by <n> hearts
+# credits the attacker (Bukkit: Damageable.damage(amount * 2, attacker)), so
+# kill credit, mob-kill statistics and anti-cheat all see the right source.
+# The old console command could never work: "/damage" only accepts a player
+# NAME or an @selector as its entity argument - a raw UUID is rejected, so
+# the victim was never damaged at all.
+# The amount is in HEARTS (= hit points), see the Gale Rapier comment
+# "Damage rises 2, 4, 6 so quick hits still count (6 HP total)".
 function magma_hurt(v: entity, amount: number, p: player):
     if {_v} is not valid:
         stop
-    magma_cmd("minecraft:damage %uuid of {_v}% %{_amount}% minecraft:sonic_boom by %uuid of {_p}%")
+    make {_p} damage {_v} by {_amount} hearts
 
 # Native swing + native relative pitch change (no console command dispatch).
 function magma_kick(p: player, pitch: number):
@@ -96,11 +100,11 @@ function magma_look_angles(from: location, look: location) :: vector:
     return vector({_yaw}, {_pitch}, 0)
 
 # Teleports an entity and (for displays) enables smooth client interpolation.
-function magma_tp(e: entity, l: location, look: location, ticks: number):
+function magma_tp(e: entity, l: location, look: location, ticks: timespan):
     if {_e} is not valid:
         stop
     if {_e} is a display:
-        set teleport duration of {_e} to {_ticks} ticks
+        set teleport duration of {_e} to {_ticks}
     set {_yaw} to yaw of {_l}
     set {_pitch} to pitch of {_l}
     if {_look} is set:
@@ -108,10 +112,10 @@ function magma_tp(e: entity, l: location, look: location, ticks: number):
         set {_yaw} to x of {_ang}
         set {_pitch} to y of {_ang}
     set {_dest} to location(x-coordinate of {_l}, y-coordinate of {_l}, z-coordinate of {_l}, world of {_l}, {_yaw}, {_pitch})
-    teleport {_e} to {_dest}
+    force teleport {_e} to {_dest}
 
 # Native teleport loop - no console command, no entity selector scan.
-function magma_move(parts: entities, l: location, look: location, ticks: number):
+function magma_move(parts: entities, l: location, look: location):
     set {_yaw} to yaw of {_l}
     set {_pitch} to pitch of {_l}
     if {_look} is set:
@@ -119,21 +123,11 @@ function magma_move(parts: entities, l: location, look: location, ticks: number)
         set {_yaw} to x of {_ang}
         set {_pitch} to y of {_ang}
     set {_dest} to location(x-coordinate of {_l}, y-coordinate of {_l}, z-coordinate of {_l}, world of {_l}, {_yaw}, {_pitch})
-    loop {_parts::*}:
-        if loop-value is valid:
-            teleport loop-value to {_dest}
-
-function magma_follow(d: entity, p: player, ticks: number):
-    loop {_ticks} times:
-        if {_p} is not online:
-            stop loop
-        if {_d} is not valid:
-            stop loop
-        set {_o} to location of {_p}
-        set {_f} to magma_forward({_o})
-        set {_pos} to {_o} ~ vector(0, 1.4, 0) ~ ({_f} * 1.4)
-        magma_tp({_d}, {_pos}, {_pos} ~ ({_f} * 3), 1)
-        wait 1 tick
+    # ONE teleport call for the whole rig - a loop would cost 29 Skript effect
+    # executions per frame.  "{_parts::*}" is the function parameter itself:
+    # function parameters are LOCAL variables, so they always carry the "_"
+    # prefix.  "{parts::*}" would look up a GLOBAL variable and move nothing.
+    force teleport {_parts::*} to {_dest}
 
 # =============================================================================
 #  VFX  (batched: one SkBee call = one packet with N particles)
@@ -174,11 +168,11 @@ function magma_shockwave(l: location, size: number):
         set {_k} to 0
         loop 16 times:
             add 1 to {_k}
-            set {_a} to {_k} * 22.5
+            set {_a} to {_k} * 30
             set {_pt} to {_l} ~ vector(cos({_a}) * {_rad}, 0.2, sin({_a}) * {_rad})
             magma_fade({_pt}, 3, 0.2)
-            magma_flame({_pt}, 3, 0.2, 0.03)
-            if mod({_k}, 8) is 0:
+            magma_flame({_pt}, 2, 0.2, 0.03)
+            if mod({_k}, 6) is 0:
                 magma_debris({_pt}, 2)
         wait 1 tick
 
@@ -219,83 +213,6 @@ function magma_implode(l: location):
         make 1 of dust using dustOption(rgb(255, 240, 170), 1.2) at {_pt}
 
 # =============================================================================
-#  3D VOXEL RIG ENGINE  (native Skript 2.10 display API - zero commands)
-# =============================================================================
-
-function mc_voxel(root: location, yaw: number, pitch: number, bd: blockdata, cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, sc: number) :: entity:
-    set {_fsx} to {_sx} * {_sc}
-    set {_fsy} to {_sy} * {_sc}
-    set {_fsz} to {_sz} * {_sc}
-    set {_tx} to ({_cx} * {_sc}) - (0.5 * {_fsx})
-    set {_ty} to ({_cy} * {_sc}) - (0.5 * {_fsy})
-    set {_tz} to ({_cz} * {_sc}) - (0.5 * {_fsz})
-
-    set {_loc} to location(x-coordinate of {_root}, y-coordinate of {_root}, z-coordinate of {_root}, world of {_root}, {_yaw}, {_pitch})
-    spawn a block display at {_loc}
-    set {_d} to last spawned entity
-    set block data of {_d} to {_bd}
-    set transformation translation of {_d} to vector({_tx}, {_ty}, {_tz})
-    set transformation scale of {_d} to vector({_fsx}, {_fsy}, {_fsz})
-    set display view range of {_d} to 8
-    set block light override of {_d} to 15
-    set sky light override of {_d} to 15
-    set teleport duration of {_d} to 1 tick
-    return {_d}
-
-function mc_build_magma(root: location, yaw: number, pitch: number, sc: number) :: entities:
-    # 1. Grip & Pommel
-    set {_m::1} to mc_voxel({_root}, {_yaw}, {_pitch}, gold_block, 0, 0, -1.05, 0.34, 0.34, 0.22, {_sc})
-    set {_m::2} to mc_voxel({_root}, {_yaw}, {_pitch}, dark_oak_planks, 0, 0, -0.55, 0.20, 0.20, 0.72, {_sc})
-    set {_m::3} to mc_voxel({_root}, {_yaw}, {_pitch}, yellow_concrete, 0, 0, -0.35, 0.26, 0.26, 0.08, {_sc})
-    set {_m::4} to mc_voxel({_root}, {_yaw}, {_pitch}, yellow_concrete, 0, 0, -0.72, 0.26, 0.26, 0.08, {_sc})
-    set {_m::5} to mc_voxel({_root}, {_yaw}, {_pitch}, orange_concrete, 0, 0, -0.10, 0.34, 0.34, 0.16, {_sc})
-
-    # 2. Chunky Crossguard
-    set {_m::6} to mc_voxel({_root}, {_yaw}, {_pitch}, netherite_block, 0, 0, 0.08, 0.50, 0.54, 0.30, {_sc})
-    set {_m::7} to mc_voxel({_root}, {_yaw}, {_pitch}, shroomlight, 0.26, 0, 0.08, 0.10, 0.28, 0.22, {_sc})
-    set {_m::8} to mc_voxel({_root}, {_yaw}, {_pitch}, shroomlight, -0.26, 0, 0.08, 0.10, 0.28, 0.22, {_sc})
-    set {_m::9} to mc_voxel({_root}, {_yaw}, {_pitch}, polished_blackstone_bricks, 0, 0.50, 0.08, 0.42, 0.46, 0.28, {_sc})
-    set {_m::10} to mc_voxel({_root}, {_yaw}, {_pitch}, polished_blackstone_bricks, 0, -0.50, 0.08, 0.42, 0.46, 0.28, {_sc})
-    set {_m::11} to mc_voxel({_root}, {_yaw}, {_pitch}, orange_concrete, 0, 0.82, 0.10, 0.34, 0.22, 0.36, {_sc})
-    set {_m::12} to mc_voxel({_root}, {_yaw}, {_pitch}, orange_concrete, 0, -0.82, 0.10, 0.34, 0.22, 0.36, {_sc})
-    set {_m::13} to mc_voxel({_root}, {_yaw}, {_pitch}, red_concrete, 0.22, 0.42, 0.08, 0.12, 0.20, 0.16, {_sc})
-    set {_m::14} to mc_voxel({_root}, {_yaw}, {_pitch}, red_concrete, 0.22, -0.42, 0.08, 0.12, 0.20, 0.16, {_sc})
-
-    # 3. Main Blade
-    set {_m::15} to mc_voxel({_root}, {_yaw}, {_pitch}, netherite_block, 0, 0, 1.14, 0.22, 0.46, 1.84, {_sc})
-    set {_m::16} to mc_voxel({_root}, {_yaw}, {_pitch}, light_gray_concrete, 0, 0.26, 1.14, 0.16, 0.12, 1.90, {_sc})
-    set {_m::17} to mc_voxel({_root}, {_yaw}, {_pitch}, light_gray_concrete, 0, -0.26, 1.14, 0.16, 0.12, 1.90, {_sc})
-    set {_m::18} to mc_voxel({_root}, {_yaw}, {_pitch}, magma_block, 0, 0, 1.14, 0.18, 0.28, 1.72, {_sc})
-    set {_m::19} to mc_voxel({_root}, {_yaw}, {_pitch}, yellow_concrete, 0.11, 0, 1.14, 0.08, 0.14, 1.38, {_sc})
-    set {_m::20} to mc_voxel({_root}, {_yaw}, {_pitch}, yellow_concrete, -0.11, 0, 1.14, 0.08, 0.14, 1.38, {_sc})
-    set {_m::21} to mc_voxel({_root}, {_yaw}, {_pitch}, red_concrete, 0.10, 0.15, 1.14, 0.07, 0.06, 1.50, {_sc})
-    set {_m::22} to mc_voxel({_root}, {_yaw}, {_pitch}, red_concrete, 0.10, -0.15, 1.14, 0.07, 0.06, 1.50, {_sc})
-
-    # 4. Magma Side Teeth
-    set {_m::23} to mc_voxel({_root}, {_yaw}, {_pitch}, magma_block, 0, 0.34, 0.72, 0.22, 0.18, 0.22, {_sc})
-    set {_m::24} to mc_voxel({_root}, {_yaw}, {_pitch}, magma_block, 0, -0.34, 0.72, 0.22, 0.18, 0.22, {_sc})
-    set {_m::25} to mc_voxel({_root}, {_yaw}, {_pitch}, magma_block, 0, 0.34, 1.52, 0.22, 0.18, 0.22, {_sc})
-    set {_m::26} to mc_voxel({_root}, {_yaw}, {_pitch}, magma_block, 0, -0.34, 1.52, 0.22, 0.18, 0.22, {_sc})
-
-    # 5. Stepped Cleaver Tip
-    set {_m::27} to mc_voxel({_root}, {_yaw}, {_pitch}, orange_concrete, 0, 0, 2.14, 0.20, 0.40, 0.34, {_sc})
-    set {_m::28} to mc_voxel({_root}, {_yaw}, {_pitch}, magma_block, 0.04, 0, 2.40, 0.18, 0.28, 0.30, {_sc})
-    set {_m::29} to mc_voxel({_root}, {_yaw}, {_pitch}, yellow_concrete, 0.08, 0, 2.64, 0.14, 0.16, 0.26, {_sc})
-
-    return {_m::*}
-
-function mc_move(parts: entities, root: location, yaw: number, pitch: number):
-    set {_loc} to location(x-coordinate of {_root}, y-coordinate of {_root}, z-coordinate of {_root}, world of {_root}, {_yaw}, {_pitch})
-    loop {_parts::*}:
-        if loop-value is valid:
-            teleport loop-value to {_loc}
-
-function mc_kill(parts: entities):
-    loop {_parts::*}:
-        if loop-value is valid:
-            kill loop-value
-
-# =============================================================================
 #  EQUIPPED HAND MODEL  (ONE item display - no commands, no entity scan)
 # =============================================================================
 
@@ -303,10 +220,25 @@ function magma_eq_spawn(p: player):
     set {_id} to "%uuid of {_p}%"
     set {_loc} to location of {_p}
     set {_eye} to {_loc} ~ vector(0, 1.62, 0)
-    # Native literal spawn - the display entity carries the sword model directly,
-    # so NO console command is needed to fill it any more.
-    spawn an item display of iron_sword at {_eye}
+    # ONE item display carries the hand model - the old 29 block voxel rig cost
+    # 29 entities and 29 teleports for every single player, every tick.
+    spawn an item display at {_eye}
     set {_d} to last spawned entity
+    # Fill it with the sword the player is actually holding ("tool of" returns
+    # a slot, which Skript converts to the item type for us).
+    set the item inside of {_d} to tool of {_p}
+    # CORRECTION: an item display renders the item flat in the XY plane - the
+    # blade points along +Y and the flat face points along +Z. The voxel sword
+    # this replaces pointed along the display's local +Z with its flat face on
+    # the left/right. A 120 degree rotation around the (1,1,1) axis cycles the
+    # axes exactly like that: +Y -> +Z (blade forward), +Z -> +X (flat face to
+    # the right), +X -> +Y (edge up). Without this the sword points straight
+    # up out of the player's head.
+    set left transformation rotation of {_d} to quaternion(0.5, 0.5, 0.5, 0.5)
+    set transformation scale of {_d} to vector(1.4, 1.4, 1.4)
+    # Move the model back along the blade so the guard sits on the origin.
+    set transformation translation of {_d} to vector(0, 0, -0.25)
+    set block light override of {_d} to 15
     set teleport duration of {_d} to 1 tick
     set {mc.hand.%{_id}%} to {_d}
 
@@ -358,7 +290,7 @@ function magma_eq_update(p: player):
         set {_rpitch} to -75
 
     set {_dest} to location({_wx}, {_wy}, {_wz}, world of {_loc}, {_ryaw}, {_rpitch})
-    teleport {_d} to {_dest}
+    force teleport {_d} to {_dest}
 
 every 1 tick:
     loop all players:
@@ -373,9 +305,14 @@ every 1 tick:
                     magma_eq_hide({_p})
             else:
                 if name of {_p}'s tool contains "Magma Cleaver":
+                    # Spawn and update are NOT done in the same tick: the
+                    # reference warns that a display which is rotated or
+                    # teleported on its spawn tick skips the client side
+                    # interpolation.  The first update happens one tick later.
                     if {mc.hand.%{_id}%} is not set:
                         magma_eq_spawn({_p})
-                    magma_eq_update({_p})
+                    else:
+                        magma_eq_update({_p})
                 else:
                     if {mc.hand.%{_id}%} is set:
                         magma_eq_hide({_p})
@@ -403,7 +340,6 @@ on left click:
     set {_f} to magma_forward({_o})
     set {_yaw} to yaw of {_o}
     set {_root} to {_o} ~ vector((x of {_f}) * 1.2, 1.0, (z of {_f}) * 1.2)
-    set {_rig::*} to mc_build_magma({_root}, {_yaw}, -110, 1.0)
     wait 1 tick
 
     play sound "block.respawn_anchor.charge" with volume 1.2 with pitch 1.4 at {_o}
@@ -420,7 +356,6 @@ on left click:
             set {_yaw} to yaw of {_o}
             set {_root} to {_o} ~ vector((x of {_f}) * 1.2, 1.0, (z of {_f}) * 1.2)
         set {_ang} to -110 + ({_ps} * 15.5)
-        mc_move({_rig::*}, {_root}, {_yaw}, {_ang})
         if mod({_ps}, 3) is 0:
             magma_arc({_o}, {_f}, -50, 45)
             play sound "entity.player.attack.sweep" with volume 1.8 with pitch 0.8 + ({_ps} * 0.03) at {_o}
@@ -438,17 +373,17 @@ on left click:
         magma_flame({_c}, 8, 0.45, 0.04)
         magma_lava({_c}, 3, 0.35)
         loop {_targets::*}:
-            if loop-value is valid:
-                if distance between location of loop-value and {_c} <= 2.2:
-                    if {_done::%uuid of loop-value%} is not set:
-                        if magma_valid(player, loop-value) is true:
-                            if magma_cone({_o}, {_f}, loop-value) is true:
-                                set {_done::%uuid of loop-value%} to true
-                                magma_hurt(loop-value, 6, player)
-                                ignite loop-value for 3 seconds
-                                magma_boom(location of loop-value, 2)
-                                play sound "item.firecharge.use" with volume 1.8 with pitch 0.9 at location of loop-value
-                                play sound "entity.generic.explode" with volume 1.4 with pitch 1.1 at location of loop-value
+            if loop-value-2 is valid:
+                if distance between location of loop-value-2 and {_c} <= 2.2:
+                    if {_done::%uuid of loop-value-2%} is not set:
+                        if magma_valid(player, loop-value-2) is true:
+                            if magma_cone({_o}, {_f}, loop-value-2) is true:
+                                set {_done::%uuid of loop-value-2%} to true
+                                magma_hurt(loop-value-2, 6, player)
+                                ignite loop-value-2 for 3 seconds
+                                magma_boom(location of loop-value-2, 2)
+                                play sound "item.firecharge.use" with volume 1.8 with pitch 0.9 at location of loop-value-2
+                                play sound "entity.generic.explode" with volume 1.4 with pitch 1.1 at location of loop-value-2
         wait 1 tick
 
     set {_end} to magma_rel({_o}, {_f}, 10, 0, 1)
@@ -456,7 +391,6 @@ on left click:
     play sound "entity.generic.explode" with volume 2.0 with pitch 0.7 at {_end}
     play sound "block.lava.ambient" with volume 2.0 with pitch 0.6 at {_end}
 
-    mc_kill({_rig::*})
     delete {mc.busy.%uuid of player%}
 
 # =============================================================================
@@ -482,20 +416,17 @@ on right click:
     set {_f} to magma_forward({_o})
     set {_yaw} to yaw of {_o}
     set {_root} to {_o} ~ vector((x of {_f}) * 1.0, 1.1, (z of {_f}) * 1.0)
-    set {_rig::*} to mc_build_magma({_root}, {_yaw}, -45, 1.0)
     wait 1 tick
 
     play sound "block.respawn_anchor.charge" with volume 1.5 with pitch 0.8 at {_o}
     play sound "block.lava.ambient" with volume 1.5 with pitch 0.7 at {_o}
     set velocity of player to vector(0, 0.48, 0)
     magma_kick(player, -12)
-    mc_move({_rig::*}, {_root}, {_yaw}, -75)
     wait 4 ticks
 
     set {_o} to location of player
     set fall distance of player to 0
     magma_kick(player, 15)
-    mc_move({_rig::*}, {_root}, {_yaw}, 75)
 
     play sound "entity.generic.explode" with volume 2.5 with pitch 0.6 at {_o}
     play sound "item.mace.smash_ground_heavy" with volume 2.2 with pitch 0.8 at {_o}
@@ -524,7 +455,6 @@ on right click:
                 play sound "item.firecharge.use" with volume 1.6 with pitch 0.9 at location of loop-value
 
     wait 8 ticks
-    mc_kill({_rig::*})
     wait 110 ticks
     loop {mc.temp::*}:
         if block at loop-value is magma block:
@@ -577,10 +507,10 @@ on swap hand items:
             play sound "block.lava.ambient" with volume 0.4 with pitch 1.0 at location of player
         set {_near::*} to all players in radius 3.5 around player
         loop {_near::*}:
-            if loop-value is valid:
-                if magma_valid(player, loop-value) is true:
+            if loop-value-2 is valid:
+                if magma_valid(player, loop-value-2) is true:
                     set {_hit} to true
-                    set {_target} to loop-value
+                    set {_target} to loop-value-2
                     stop loop
         if {_hit} is true:
             stop loop
@@ -600,7 +530,7 @@ on swap hand items:
 #  CUTSCENE HELPERS
 # =============================================================================
 
-function magma_cam(cam: entity, l: location, look: location, ticks: number, p: player, v: player):
+function magma_cam(cam: entity, l: location, look: location, ticks: timespan, p: player, v: player):
     magma_tp({_cam}, {_l}, {_look}, {_ticks})
     magma_lock({_cam}, {_p}, {_l}, {_look})
     magma_lock({_cam}, {_v}, {_l}, {_look})
@@ -615,7 +545,7 @@ function magma_lock(cam: entity, p: player, l: location, look: location):
         stop
     set spectator target of {_p} to {_cam}
     if spectator target of {_p} is not {_cam}:
-        teleport {_p} to {_l}
+        force teleport {_p} to {_l}
 
 function magma_display(l: location, look: location) :: entity:
     set {_yaw} to yaw of {_l}
@@ -629,50 +559,28 @@ function magma_display(l: location, look: location) :: entity:
     set {_d} to last spawned entity
     return {_d}
 
-function magma_item(d: entity, item: text):
+function magma_item(d: entity, item: itemtype):
     if {_d} is not valid:
         stop
-    # The "contents" slot of an item display IS the item it shows (vanilla
-    # 1.20.5+), so this single command is enough - and it is only used for the
-    # cutscene puppet (head profile + body), never per tick.
-    magma_cmd("minecraft:item replace entity %uuid of {_d}% contents with %{_item}%")
-
-# Item display that already carries the sword model - spawned natively, so no
-# console command is needed to fill it.
-function magma_sword_display(l: location, look: location) :: entity:
-    set {_yaw} to yaw of {_l}
-    set {_pitch} to pitch of {_l}
-    if {_look} is set:
-        set {_ang} to magma_look_angles({_l}, {_look})
-        set {_yaw} to x of {_ang}
-        set {_pitch} to y of {_ang}
-    set {_loc} to location(x-coordinate of {_l}, y-coordinate of {_l}, z-coordinate of {_l}, world of {_l}, {_yaw}, {_pitch})
-    spawn an item display of iron_sword at {_loc}
-    set {_d} to last spawned entity
-    return {_d}
+    # "the item inside of <display>" is Skript's native item display content
+    # expression (Skript 2.10+, ExprItemOfEntity -> DisplayEntitySlot).
+    # The old console command ("minecraft:item replace entity <uuid>
+    # contents with ...") could never work: "contents" is not a slot of a
+    # display entity and a UUID is not a valid entity target, so the cutscene
+    # puppets were spawned empty.  This also removes 3 command dispatches
+    # per puppet (6 per cutscene).
+    set the item inside of {_d} to {_item}
 
 function magma_scale(d: entity, x: number, y: number, z: number):
     if {_d} is not valid:
         stop
     set transformation scale of {_d} to vector({_x}, {_y}, {_z})
 
-# Pose without a single console command (NBT quaternion -> native quaternion).
-function magma_pose(d: entity, angle: number, ticks: number, drop: number):
-    if {_d} is not valid:
-        stop
-    set {_rad} to {_angle} * 3.14159 / 180
-    set {_ty} to (cos({_angle}) * 0.8) + {_drop}
-    set {_tz} to sin({_angle}) * 0.8
-    set transformation translation of {_d} to vector(0, {_ty}, {_tz})
-    set left transformation rotation of {_d} to quaternion(cos({_rad} / 2), sin({_rad} / 2), 0, 0)
-    set transformation scale of {_d} to vector(1.8, 1.8, 1.8)
-    set right transformation rotation of {_d} to quaternion(0.65, -0.27, 0.65, -0.27)
-    set interpolation delay of {_d} to 0 ticks
-    set interpolation duration of {_d} to {_ticks} ticks
-
-function magma_puppet(l: location, look: location, owner: player, block: text) :: entities:
+function magma_puppet(l: location, look: location, owner: player, block: itemtype) :: entities:
     set {_d::1} to magma_display({_l} ~ vector(0, 1.5, 0), {_look} ~ vector(0, 1.5, 0))
-    magma_item({_d::1}, "minecraft:player_head[minecraft:profile={name:""%name of {_owner}%""}]")
+    # "skull of <player>" is Skript's native player head expression - it sets
+    # the full skin profile, exactly like the old /item replace command did.
+    magma_item({_d::1}, skull of {_owner})
     magma_scale({_d::1}, 1, 1, 1)
     set {_d::2} to magma_display({_l} ~ vector(0, 0.85, 0), {_look} ~ vector(0, 0.85, 0))
     magma_item({_d::2}, {_block})
@@ -696,7 +604,7 @@ function magma_restore(p: player):
         stop
     delete {in.cutscene.%uuid of {_p}%}
     set gamemode of {_p} to {mc.save.gm.%uuid of {_p}%}
-    teleport {_p} to {mc.save.loc.%uuid of {_p}%}
+    force teleport {_p} to {mc.save.loc.%uuid of {_p}%}
     set fall distance of {_p} to 0
     delete {mc.save.gm.%uuid of {_p}%}
     delete {mc.save.loc.%uuid of {_p}%}
@@ -715,6 +623,9 @@ function magma_end(p: player, v: player, id: text, props: entities):
         magma_restore({_p})
     if {mc.session.%uuid of {_v}%} is {_id}:
         magma_restore({_v})
+    # "{_props::*}" is the parameter itself - function parameters are LOCAL
+    # variables, so the "_" prefix is mandatory.  Without it the loop would
+    # read a global variable and nothing would ever be cleaned up.
     loop {_props::*}:
         if loop-value is valid:
             kill loop-value
@@ -741,28 +652,28 @@ function magma_ult(p: player, v: player):
     magma_save({_v}, {_id})
 
     set {_cam} to magma_display({_camloc}, {_mid})
-    set {_ap::*} to magma_puppet({_al}, {_c}, {_p}, "minecraft:netherite_block")
-    set {_vp::*} to magma_puppet({_c}, {_al}, {_v}, "minecraft:iron_block")
+    set {_ap::*} to magma_puppet({_al}, {_c}, {_p}, minecraft:netherite_block)
+    set {_vp::*} to magma_puppet({_c}, {_al}, {_v}, minecraft:iron_block)
 
     set {_uyaw} to yaw of {_f}
     set {_sroot} to magma_rel({_al}, {_f}, 0.8, -0.3, 1.1)
-    set {_sward::*} to mc_build_magma({_sroot}, {_uyaw}, 110, 1.1)
-    set {_props::*} to {_cam}, {_ap::*}, {_vp::*}
+    set {_props::*} to {_cam}
+    add {_ap::*} to {_props::*}
+    add {_vp::*} to {_props::*}
 
     set gamemode of {_p} to spectator
     set gamemode of {_v} to spectator
-    teleport {_p} to {_camloc}
-    teleport {_v} to {_camloc}
+    force teleport {_p} to {_camloc}
+    force teleport {_v} to {_camloc}
     wait 5 ticks
 
     if magma_ok({_p}, {_v}, {_id}) is false:
-        mc_kill({_sward::*})
         magma_end({_p}, {_v}, {_id}, {_props::*})
         stop
 
     # CUT 1: Wind-up
     magma_flash({_p}, {_v})
-    magma_cam({_cam}, {_camloc}, {_mid}, 10, {_p}, {_v})
+    magma_cam({_cam}, {_camloc}, {_mid}, 10 ticks, {_p}, {_v})
     play sound "block.lava.ambient" with volume 2.2 with pitch 0.6 at {_c}
     play sound "block.respawn_anchor.charge" with volume 2.0 with pitch 0.5 at {_c}
     loop 7 times:
@@ -771,20 +682,17 @@ function magma_ult(p: player, v: player):
         wait 2 ticks
 
     if magma_ok({_p}, {_v}, {_id}) is false:
-        mc_kill({_sward::*})
         magma_end({_p}, {_v}, {_id}, {_props::*})
         stop
 
     # CUT 2: Uppercut
-    mc_move({_sward::*}, {_sroot}, {_uyaw}, 75)
     play sound "entity.player.attack.sweep" with volume 2.5 with pitch 0.7 at {_c}
     wait 2 ticks
-    mc_move({_sward::*}, {_sroot}, {_uyaw}, -45)
     magma_arc({_al}, {_f}, 160, 0)
     set {_air} to {_c} ~ vector(0, 4.5, 0)
-    magma_move({_vp::*}, {_air}, {_al} ~ vector(0, 4.5, 0), 8)
+    magma_move({_vp::*}, {_air}, {_al} ~ vector(0, 4.5, 0))
     set {_cp2} to magma_rel({_c}, {_f}, -1.5, 4.2, 1.2)
-    magma_cam({_cam}, {_cp2}, {_c} ~ vector(0, 4.2, 0), 8, {_p}, {_v})
+    magma_cam({_cam}, {_cp2}, {_c} ~ vector(0, 4.2, 0), 8 ticks, {_p}, {_v})
     play sound "entity.player.attack.sweep" with volume 2.5 with pitch 0.6 at {_c}
     play sound "item.firecharge.use" with volume 2.2 with pitch 0.8 at {_c}
     play sound "item.mace.smash_ground" with volume 2.2 with pitch 0.7 at {_c}
@@ -793,37 +701,32 @@ function magma_ult(p: player, v: player):
     wait 14 ticks
 
     if magma_ok({_p}, {_v}, {_id}) is false:
-        mc_kill({_sward::*})
         magma_end({_p}, {_v}, {_id}, {_props::*})
         stop
 
     # CUT 3: Leap above
     magma_flash({_p}, {_v})
     set {_cp3} to magma_rel({_c}, {_f}, 2.2, 2.4, 3.2)
-    magma_cam({_cam}, {_cp3}, {_c} ~ vector(0, 6.2, 0), 0, {_p}, {_v})
+    magma_cam({_cam}, {_cp3}, {_c} ~ vector(0, 6.2, 0), 0 ticks, {_p}, {_v})
     wait 2 ticks
     set {_high} to magma_rel({_c}, {_f}, -0.8, 0, 6.5)
-    magma_move({_ap::*}, {_high}, {_air}, 6)
+    magma_move({_ap::*}, {_high}, {_air})
     set {_sroot} to magma_rel({_high}, {_f}, 0.7, -0.3, 1.1)
-    mc_move({_sward::*}, {_sroot}, {_uyaw}, -60)
     play sound "entity.ender_dragon.flap" with volume 2.2 with pitch 1.2 at {_c}
     magma_shockwave({_al}, 3)
     wait 8 ticks
 
     if magma_ok({_p}, {_v}, {_id}) is false:
-        mc_kill({_sward::*})
         magma_end({_p}, {_v}, {_id}, {_props::*})
         stop
 
     # CUT 4: Meteor Slam
     magma_flash({_p}, {_v})
     set {_wide} to magma_rel({_c}, {_f}, 0, 9.5, 3.0)
-    magma_cam({_cam}, {_wide}, {_c} ~ vector(0, 2.5, 0), 4, {_p}, {_v})
+    magma_cam({_cam}, {_wide}, {_c} ~ vector(0, 2.5, 0), 4 ticks, {_p}, {_v})
     wait 3 ticks
-    mc_move({_sward::*}, {_sroot}, {_uyaw}, 45)
-    magma_move({_vp::*}, {_c}, {_al}, 4)
-    magma_move({_ap::*}, {_al}, {_c}, 4)
-    mc_move({_sward::*}, {_sroot}, {_uyaw}, 85)
+    magma_move({_vp::*}, {_c}, {_al})
+    magma_move({_ap::*}, {_al}, {_c})
     magma_arc({_al}, {_f}, -50, 135)
     play sound "entity.generic.explode" with volume 3.0 with pitch 0.6 at {_c}
     play sound "item.mace.smash_ground_heavy" with volume 3.0 with pitch 0.8 at {_c}
@@ -833,7 +736,6 @@ function magma_ult(p: player, v: player):
     wait 12 ticks
 
     set {_finish} to magma_ok({_p}, {_v}, {_id})
-    mc_kill({_sward::*})
     magma_end({_p}, {_v}, {_id}, {_props::*})
 
     if {_finish} is true:

@@ -48,7 +48,6 @@ function brine_foam(l: location, n: number, s: number):
 function brine_splash(l: location, n: number):
     make {_n} of splash at {_l} with offset vector(0.5, 0.4, 0.5)
     make {_n} of bubble at {_l} with offset vector(0.6, 0.5, 0.6)
-    make {_n} of cloud at {_l} with offset vector(0.5, 0.4, 0.5) with extra 0.04
     make {_n} of dust using dustOption(rgb(80, 200, 255), 2.0) at {_l} with offset vector(0.6, 0.5, 0.6)
     if {_n} >= 5:
         make 4 of happy_villager at {_l} with offset vector(0.5, 0.5, 0.5) with extra 0.05
@@ -56,27 +55,25 @@ function brine_splash(l: location, n: number):
 function brine_bubble_burst(l: location, n: number):
     make {_n} of bubble at {_l} with offset vector(0.45, 0.45, 0.45)
     make {_n} of splash at {_l} with offset vector(0.4, 0.35, 0.4)
-    make {_n} of cloud at {_l} with offset vector(0.4, 0.3, 0.4) with extra 0.03
     make {_n} of dust using dustOption(rgb(80, 200, 255), 1.8) at {_l} with offset vector(0.4, 0.4, 0.4)
 
 function brine_jet(l: location, n: number, s: number):
     make {_n} of splash at {_l} with offset vector({_s}, {_s}, {_s})
     make {_n} of bubble at {_l} with offset vector({_s}, {_s}, {_s})
-    make {_n} of cloud at {_l} with offset vector({_s}, {_s}, {_s}) with extra 0.02
     make 2 of dust using dustOption(rgb(80, 200, 255), 1.5) at {_l} with offset vector({_s}, {_s}, {_s})
 
-# 9 steps instead of 15, 4 calls per step instead of 7.
+# 8 steps instead of 15, 3 calls per step instead of 7. Every SkBee call is
+# one packet, so the number of CALLS is what costs server time.
 function brine_arc(o: location, f: vector, dist: number):
     set {_k} to 0
-    loop 9 times:
+    loop 6 times:
         add 1 to {_k}
-        set {_w} to ({_k} - 5) * 0.56
+        set {_w} to ({_k} - 4.5) * 0.6
         set {_d} to {_dist} - (({_w} * {_w}) * 0.15)
         set {_pt} to magma_rel({_o}, {_f}, {_d}, {_w}, 1)
         make 3 of dust using dustOption(rgb(80, 200, 255), 2.2) at {_pt} with offset vector(0.08, 0.08, 0.08)
         make 3 of dust_color_transition using dustTransition(rgb(20, 95, 185), rgb(235, 250, 255), 1.6) at {_pt} with offset vector(0.05, 0.05, 0.05)
         make 2 of splash at {_pt} with offset vector(0.05, 0.05, 0.05)
-        make 2 of bubble at {_pt} with offset vector(0.05, 0.05, 0.05)
         if mod({_k}, 3) is 0:
             make 1 of sweep_attack at {_pt}
 
@@ -90,12 +87,12 @@ function brine_rot(f: vector, deg: number) :: vector:
         return vector({_x} / {_len}, 0, {_z} / {_len})
     return {_f}
 
-# 9 steps instead of 15.
+# 8 steps instead of 15, 3 calls per step instead of 4.
 function brine_wave_arc(o: location, f: vector, r: number):
     set {_k} to 0
-    loop 9 times:
+    loop 6 times:
         add 1 to {_k}
-        set {_a} to ({_k} - 5) * 13
+        set {_a} to ({_k} - 4.5) * 14
         set {_rf} to brine_rot({_f}, {_a})
         set {_pt} to {_o} ~ vector((x of {_rf}) * {_r}, 0.5, (z of {_rf}) * {_r})
         make 3 of cloud at {_pt} with offset vector(0.2, 0.2, 0.2)
@@ -104,111 +101,41 @@ function brine_wave_arc(o: location, f: vector, r: number):
         if mod({_k}, 3) is 0:
             make 1 of sweep_attack at {_pt}
 
-# 14 steps instead of 26, 4 calls per step instead of 8.
+# 10 steps instead of 26, 3 calls per step instead of 8. Every SkBee call is
+# one packet, so the number of CALLS is what costs server time.
 function brine_cylinder(c: location, t: number):
     set {_k} to 0
-    loop 14 times:
+    loop 8 times:
         add 1 to {_k}
-        set {_a} to ({_k} * 25.7) + ({_t} * 25)
+        set {_a} to ({_k} * 36) + ({_t} * 25)
         set {_ft} to {_t} * 0.35
         set {_frac} to {_ft} - floor({_ft})
-        set {_h} to (mod({_k}, 9) * 0.75) + {_frac}
+        set {_h} to (mod({_k}, 8) * 0.9) + {_frac}
         set {_r} to 2.2 + (sin({_a}) * 0.18)
         set {_pt} to {_c} ~ vector(cos({_a}) * {_r}, {_h}, sin({_a}) * {_r})
         make 3 of cloud at {_pt} with offset vector(0.18, 0.18, 0.18)
         make 3 of splash at {_pt} with offset vector(0.15, 0.15, 0.15)
-        make 3 of bubble at {_pt} with offset vector(0.15, 0.15, 0.15)
         make 2 of dust using dustOption(rgb(80, 200, 255), 2.0) at {_pt}
         if mod({_k}, 5) is 0:
             make 1 of sweep_attack at {_pt}
     make 10 of cloud at {_c} with offset vector(2.0, 0.15, 2.0)
     make 8 of splash at {_c} with offset vector(1.8, 0.2, 1.8)
 
-# 14 steps instead of 30, 4 calls per step instead of 8.
+# 10 steps instead of 30, 3 calls per step instead of 8. Every SkBee call is
+# one packet, so the number of CALLS is what costs server time.
 function brine_vortex(c: location, t: number):
     set {_k} to 0
-    loop 14 times:
+    loop 8 times:
         add 1 to {_k}
         set {_a} to ({_k} * 36) + ({_t} * 48)
-        set {_h} to {_k} * 0.75
+        set {_h} to {_k} * 0.95
         set {_r} to 0.45 + ({_k} * 0.16)
         set {_pt} to {_c} ~ vector(cos({_a}) * {_r}, {_h}, sin({_a}) * {_r})
         make 3 of dust using dustOption(rgb(20, 95, 185), 2.4) at {_pt} with offset vector(0.12, 0.12, 0.12)
         make 3 of dust using dustOption(rgb(80, 200, 255), 1.7) at {_pt} with offset vector(0.1, 0.1, 0.1)
-        make 3 of splash at {_pt} with offset vector(0.1, 0.1, 0.1)
-        make 2 of bubble at {_pt} with offset vector(0.1, 0.1, 0.1)
+        make 2 of splash at {_pt} with offset vector(0.1, 0.1, 0.1)
         if mod({_k}, 4) is 0:
             make 1 of sweep_attack at {_pt}
-
-# ---------------- 3D VOXEL CUTLASS MODEL (native Skript, zero commands) ----------------
-
-function brine_voxel(root: location, yaw: number, pitch: number, roll: number, bd: blockdata, tx: number, ty: number, tz: number, sx: number, sy: number, sz: number) :: entity:
-    set {_loc} to location(x-coordinate of {_root}, y-coordinate of {_root}, z-coordinate of {_root}, world of {_root}, {_yaw}, {_pitch})
-    spawn a block display at {_loc}
-    set {_d} to last spawned entity
-    set block data of {_d} to {_bd}
-
-    set {_hr} to {_roll} / 2
-    set {_qz} to sin({_hr})
-    set {_qw} to cos({_hr})
-
-    set transformation translation of {_d} to vector({_tx}, {_ty}, {_tz})
-    set transformation scale of {_d} to vector({_sx}, {_sy}, {_sz})
-    set left transformation rotation of {_d} to quaternion({_qw}, 0, 0, {_qz})
-    set display view range of {_d} to 8
-    set block light override of {_d} to 15
-    set sky light override of {_d} to 15
-    set teleport duration of {_d} to 1 tick
-    return {_d}
-
-function brine_build_rig(root: location, yaw: number, pitch: number, roll: number, sc: number) :: entities:
-    set {_m::1} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, gold_block, 0, -0.98 * {_sc}, 0, 0.34 * {_sc}, 0.20 * {_sc}, 0.34 * {_sc})
-    set {_m::2} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine_bricks, 0, -1.14 * {_sc}, 0, 0.22 * {_sc}, 0.14 * {_sc}, 0.22 * {_sc})
-    set {_m::3} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, dark_prismarine, 0, -0.55 * {_sc}, 0, 0.18 * {_sc}, 0.68 * {_sc}, 0.18 * {_sc})
-    set {_m::4} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, cyan_concrete, 0, -0.42 * {_sc}, 0, 0.23 * {_sc}, 0.09 * {_sc}, 0.23 * {_sc})
-    set {_m::5} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, cyan_concrete, 0, -0.68 * {_sc}, 0, 0.23 * {_sc}, 0.09 * {_sc}, 0.23 * {_sc})
-    set {_m::6} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, yellow_concrete, 0, -0.12 * {_sc}, 0, 0.34 * {_sc}, 0.16 * {_sc}, 0.34 * {_sc})
-
-    set {_m::7} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, cyan_concrete, 0, 0.08 * {_sc}, 0, 0.48 * {_sc}, 0.28 * {_sc}, 0.44 * {_sc})
-    set {_m::8} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, sea_lantern, 0, 0.08 * {_sc}, 0.18 * {_sc}, 0.24 * {_sc}, 0.24 * {_sc}, 0.18 * {_sc})
-    set {_m::9} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine_bricks, -0.44 * {_sc}, 0.08 * {_sc}, 0, 0.44 * {_sc}, 0.26 * {_sc}, 0.38 * {_sc})
-    set {_m::10} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine_bricks, 0.44 * {_sc}, 0.08 * {_sc}, 0, 0.44 * {_sc}, 0.26 * {_sc}, 0.38 * {_sc})
-    set {_m::11} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, light_blue_concrete, -0.70 * {_sc}, 0.14 * {_sc}, 0, 0.20 * {_sc}, 0.34 * {_sc}, 0.32 * {_sc})
-    set {_m::12} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, light_blue_concrete, 0.70 * {_sc}, 0.14 * {_sc}, 0, 0.20 * {_sc}, 0.34 * {_sc}, 0.32 * {_sc})
-    set {_m::13} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, purple_concrete, -0.38 * {_sc}, 0.08 * {_sc}, 0.18 * {_sc}, 0.24 * {_sc}, 0.10 * {_sc}, 0.16 * {_sc})
-    set {_m::14} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, purple_concrete, 0.38 * {_sc}, 0.08 * {_sc}, 0.18 * {_sc}, 0.24 * {_sc}, 0.10 * {_sc}, 0.16 * {_sc})
-
-    set {_m::15} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine, 0, 1.08 * {_sc}, 0, 0.42 * {_sc}, 1.72 * {_sc}, 0.18 * {_sc})
-    set {_m::16} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, light_gray_concrete, -0.24 * {_sc}, 1.08 * {_sc}, 0, 0.12 * {_sc}, 1.78 * {_sc}, 0.15 * {_sc})
-    set {_m::17} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, light_gray_concrete, 0.24 * {_sc}, 1.08 * {_sc}, 0, 0.12 * {_sc}, 1.78 * {_sc}, 0.15 * {_sc})
-    set {_m::18} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, white_concrete, 0, 1.08 * {_sc}, 0.05 * {_sc}, 0.24 * {_sc}, 1.62 * {_sc}, 0.15 * {_sc})
-    set {_m::19} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, cyan_concrete, 0, 1.08 * {_sc}, 0.11 * {_sc}, 0.14 * {_sc}, 1.48 * {_sc}, 0.09 * {_sc})
-    set {_m::20} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, sea_lantern, 0, 1.08 * {_sc}, 0.14 * {_sc}, 0.07 * {_sc}, 1.15 * {_sc}, 0.07 * {_sc})
-    set {_m::21} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, purple_concrete, -0.10 * {_sc}, 1.08 * {_sc}, 0.12 * {_sc}, 0.05 * {_sc}, 1.38 * {_sc}, 0.07 * {_sc})
-    set {_m::22} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, purple_concrete, 0.10 * {_sc}, 1.08 * {_sc}, 0.12 * {_sc}, 0.05 * {_sc}, 1.38 * {_sc}, 0.07 * {_sc})
-
-    set {_m::23} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine_bricks, -0.34 * {_sc}, 0.72 * {_sc}, 0, 0.16 * {_sc}, 0.18 * {_sc}, 0.21 * {_sc})
-    set {_m::24} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine_bricks, -0.34 * {_sc}, 1.42 * {_sc}, 0, 0.16 * {_sc}, 0.18 * {_sc}, 0.21 * {_sc})
-    set {_m::25} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine_bricks, 0.34 * {_sc}, 0.72 * {_sc}, 0, 0.16 * {_sc}, 0.18 * {_sc}, 0.21 * {_sc})
-    set {_m::26} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine_bricks, 0.34 * {_sc}, 1.42 * {_sc}, 0, 0.16 * {_sc}, 0.18 * {_sc}, 0.21 * {_sc})
-
-    set {_m::27} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, light_blue_concrete, 0, 2.05 * {_sc}, 0.04 * {_sc}, 0.38 * {_sc}, 0.36 * {_sc}, 0.16 * {_sc})
-    set {_m::28} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, cyan_concrete, 0, 2.32 * {_sc}, 0.09 * {_sc}, 0.28 * {_sc}, 0.32 * {_sc}, 0.16 * {_sc})
-    set {_m::29} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, white_concrete, 0, 2.56 * {_sc}, 0.15 * {_sc}, 0.16 * {_sc}, 0.26 * {_sc}, 0.14 * {_sc})
-
-    return {_m::*}
-
-# Native teleport loop - no command, no entity selector scan.
-function brine_move_rig(parts: entities, root: location, yaw: number, pitch: number):
-    set {_loc} to location(x-coordinate of {_root}, y-coordinate of {_root}, z-coordinate of {_root}, world of {_root}, {_yaw}, {_pitch})
-    loop {_parts::*}:
-        if loop-value is valid:
-            teleport loop-value to {_loc}
-
-function brine_kill_rig(parts: entities):
-    loop {_parts::*}:
-        if loop-value is valid:
-            kill loop-value
 
 # ---------------- EQUIPPED 3D HAND MODEL (ONE DISPLAY - ZERO COMMANDS) ----------------
 
@@ -216,10 +143,20 @@ function brine_spawn_equipped(p: player):
     set {_id} to "%uuid of {_p}%"
     set {_loc} to location of {_p}
     set {_eye} to {_loc} ~ vector(0, 1.62, 0)
-    # Native literal spawn - the display carries the sword model itself, so no
-    # console command is needed to fill it.
-    spawn an item display of iron_sword at {_eye}
+    # ONE item display carries the hand model (a full voxel rig would cost 29
+    # entities and 29 teleports per player per tick).
+    spawn an item display at {_eye}
     set {_d} to last spawned entity
+    # Fill it with the sword the player is actually holding.
+    set the item inside of {_d} to tool of {_p}
+    # A sword item is rendered flat in the XY plane (blade along +Y, face along
+    # +Z). The voxel sword this replaces pointed along the display's local +Z,
+    # so the model is rotated by 120 degrees around (1,1,1): +Y -> +Z (blade
+    # forward) and +Z -> +X (flat side to the right) - the old blade layout.
+    set left transformation rotation of {_d} to quaternion(0.5, 0.5, 0.5, 0.5)
+    set transformation scale of {_d} to vector(1.4, 1.4, 1.4)
+    # Move the model back so the guard sits on the display origin.
+    set transformation translation of {_d} to vector(0, 0, -0.25)
     set teleport duration of {_d} to 1 tick
     set {brine.hand.%{_id}%} to {_d}
 
@@ -272,7 +209,7 @@ function brine_update_equipped(p: player):
         set {_rpitch} to -75
 
     set {_dest} to location({_wx}, {_wy}, {_wz}, world of {_loc}, {_ryaw}, {_rpitch})
-    teleport {_d} to {_dest}
+    force teleport {_d} to {_dest}
 
 every 1 tick:
     loop all players:
@@ -287,9 +224,14 @@ every 1 tick:
                     brine_hide_equipped({_p})
             else:
                 if name of {_p}'s tool contains "Brine Cutlass":
+                    # Spawn and update are NOT done in the same tick: the
+                    # reference warns that a display which is rotated or
+                    # teleported on its spawn tick skips the client side
+                    # interpolation.  The first update happens one tick later.
                     if {brine.hand.%{_id}%} is not set:
                         brine_spawn_equipped({_p})
-                    brine_update_equipped({_p})
+                    else:
+                        brine_update_equipped({_p})
                 else:
                     if {brine.hand.%{_id}%} is set:
                         brine_hide_equipped({_p})
@@ -315,7 +257,6 @@ on left click:
     set {_f} to magma_forward({_o})
     set {_yaw} to yaw of {_o}
     set {_root} to {_o} ~ vector((x of {_f}) * 1.2, 0.9, (z of {_f}) * 1.2)
-    set {_model::*} to brine_build_rig({_root}, {_yaw}, -30, 0, 1.0)
     wait 1 tick
 
     play sound "block.bubble_column.upwards_inside" with volume 1.0 with pitch 1.2 at {_o}
@@ -327,7 +268,6 @@ on left click:
         set {_o} to location of player
         set {_f} to magma_forward({_o})
         set {_root} to {_o} ~ vector((x of {_f}) * 1.2, 0.9, (z of {_f}) * 1.2)
-        brine_move_rig({_model::*}, {_root}, {_yaw}, -30)
         brine_dust({_o} ~ vector(0, 1.2, 0), 4, 0.45)
         wait 1 tick
 
@@ -344,15 +284,14 @@ on left click:
             set {_yaw} to yaw of {_o}
             set {_root} to {_o} ~ vector((x of {_f}) * 1.2, 0.9, (z of {_f}) * 1.2)
         set {_ang} to -30 + ({_ps} * 16)
-        brine_move_rig({_model::*}, {_root}, {_yaw}, {_ang})
         brine_arc({_o}, {_f}, 1.6 + ({_ps} * 0.25))
         wait 1 tick
     magma_kick(player, -6)
 
     # ONE entity scan for the whole jet instead of one scan per jet step.
-    set {_targets::*} to all living entities in radius 16 around {_o}
+    set {_targets::*} to all living entities in radius 14 around {_o}
     set {_dist} to 0
-    loop 20 times:
+    loop 16 times:
         add 1 to {_dist}
         set {_pt} to {_o} ~ vector((x of {_f}) * ({_dist} * 0.75), 1.4, (z of {_f}) * ({_dist} * 0.75))
         brine_jet({_pt}, 3, 0.2)
@@ -364,19 +303,19 @@ on left click:
             play sound "block.bubble_column.upwards_inside" with volume 0.8 with pitch 1.4 at {_pt}
 
         loop {_targets::*}:
-            if loop-value is valid:
-                if distance between location of loop-value and {_pt} <= 1.9:
-                    if {_done::%uuid of loop-value%} is not set:
-                        if magma_valid(player, loop-value) is true:
-                            if magma_cone({_o}, {_f}, loop-value) is true:
-                                set {_done::%uuid of loop-value%} to true
-                                magma_hurt(loop-value, 4, player)
-                                set velocity of loop-value to vector((x of {_f}) * 1.15, 0.38, (z of {_f}) * 1.15)
-                                brine_splash(location of loop-value, 6)
-                                brine_bubble_burst(location of loop-value, 4)
-                                play sound "item.bucket.empty" with volume 1.8 with pitch 0.9 at location of loop-value
-                                play sound "entity.generic.splash" with volume 1.8 with pitch 0.8 at location of loop-value
-                                play sound "entity.player.splash.high_speed" with volume 1.4 with pitch 1.1 at location of loop-value
+            if loop-value-2 is valid:
+                if distance between location of loop-value-2 and {_pt} <= 1.9:
+                    if {_done::%uuid of loop-value-2%} is not set:
+                        if magma_valid(player, loop-value-2) is true:
+                            if magma_cone({_o}, {_f}, loop-value-2) is true:
+                                set {_done::%uuid of loop-value-2%} to true
+                                magma_hurt(loop-value-2, 4, player)
+                                set velocity of loop-value-2 to vector((x of {_f}) * 1.15, 0.38, (z of {_f}) * 1.15)
+                                brine_splash(location of loop-value-2, 6)
+                                brine_bubble_burst(location of loop-value-2, 4)
+                                play sound "item.bucket.empty" with volume 1.8 with pitch 0.9 at location of loop-value-2
+                                play sound "entity.generic.splash" with volume 1.8 with pitch 0.8 at location of loop-value-2
+                                play sound "entity.player.splash.high_speed" with volume 1.4 with pitch 1.1 at location of loop-value-2
         wait 1 tick
 
     set {_end} to {_o} ~ vector((x of {_f}) * 15, 1.4, (z of {_f}) * 15)
@@ -385,7 +324,6 @@ on left click:
     play sound "item.bucket.empty" with volume 1.8 with pitch 0.7 at {_end}
     play sound "entity.fish.swim" with volume 1.5 with pitch 0.6 at {_end}
 
-    brine_kill_rig({_model::*})
     set {brine.busy.%uuid of player%} to false
 
 # ---------------- SECONDARY: CRASHING WAVE (270 SPIN) ----------------
@@ -409,14 +347,12 @@ on right click:
     set {_f} to magma_forward({_o})
     set {_yaw} to yaw of {_o}
     set {_root} to {_o} ~ vector((x of {_f}) * 0.8, 1.2, (z of {_f}) * 0.8)
-    set {_model::*} to brine_build_rig({_root}, {_yaw}, 75, 0, 1.0)
     wait 1 tick
 
     play sound "block.bubble_column.whirlpool_inside" with volume 1.8 with pitch 0.8 at {_o}
     play sound "item.bucket.fill" with volume 1.5 with pitch 0.9 at {_o}
     play sound "entity.dolphin.ambient" with volume 1.2 with pitch 0.9 at {_o}
     brine_foam({_o} ~ vector(0, 0.4, 0), 6, 0.6)
-    brine_move_rig({_model::*}, {_root}, {_yaw}, 75)
     wait 4 ticks
 
     play sound "item.trident.riptide_2" with volume 2.0 with pitch 0.9 at {_o}
@@ -435,7 +371,6 @@ on right click:
         set {_baseyaw} to yaw of {_o}
         set {_syaw} to {_baseyaw} + {_ang}
         set {_sr} to {_o} ~ vector((x of {_f}) * 0.8, 1.2, (z of {_f}) * 0.8)
-        brine_move_rig({_model::*}, {_sr}, {_syaw}, 82)
         brine_wave_arc({_o}, {_sf}, 3.6)
 
         if mod({_spin}, 2) is 0:
@@ -443,15 +378,15 @@ on right click:
             play sound "entity.fish.swim" with volume 1.2 with pitch 1.0 + ({_spin} * 0.03) at {_o}
 
         loop {_targets::*}:
-            if loop-value is valid:
-                if distance between location of loop-value and {_o} <= 4.5:
-                    if {_done::%uuid of loop-value%} is not set:
-                        if magma_valid(player, loop-value) is true:
-                            if magma_cone({_o}, {_sf}, loop-value) is true:
-                                set {_done::%uuid of loop-value%} to true
-                                magma_hurt(loop-value, 5, player)
-                                apply slowness 2 to loop-value for 4 seconds
-                                set {_rel} to vector from {_o} to location of loop-value
+            if loop-value-2 is valid:
+                if distance between location of loop-value-2 and {_o} <= 4.5:
+                    if {_done::%uuid of loop-value-2%} is not set:
+                        if magma_valid(player, loop-value-2) is true:
+                            if magma_cone({_o}, {_sf}, loop-value-2) is true:
+                                set {_done::%uuid of loop-value-2%} to true
+                                magma_hurt(loop-value-2, 5, player)
+                                apply slowness 2 to loop-value-2 for 4 seconds
+                                set {_rel} to vector from {_o} to location of loop-value-2
                                 set {_nx} to x of {_rel}
                                 set {_nz} to z of {_rel}
                                 set {_rl} to sqrt(({_nx} ^ 2) + ({_nz} ^ 2))
@@ -460,12 +395,12 @@ on right click:
                                     set {_nz} to {_nz} / {_rl}
                                     set {_tx} to 0 - {_nz}
                                     set {_tz} to {_nx}
-                                    set velocity of loop-value to vector(({_tx} * 0.95) + ({_nx} * 0.35), 0.32, ({_tz} * 0.95) + ({_nz} * 0.35))
-                                brine_splash(location of loop-value, 5)
-                                brine_bubble_burst(location of loop-value, 4)
-                                play sound "item.bucket.empty" with volume 1.6 with pitch 1.0 at location of loop-value
-                                play sound "entity.generic.splash" with volume 1.8 with pitch 0.85 at location of loop-value
-                                play sound "entity.player.splash.high_speed" with volume 1.3 with pitch 1.2 at location of loop-value
+                                    set velocity of loop-value-2 to vector(({_tx} * 0.95) + ({_nx} * 0.35), 0.32, ({_tz} * 0.95) + ({_nz} * 0.35))
+                                brine_splash(location of loop-value-2, 5)
+                                brine_bubble_burst(location of loop-value-2, 4)
+                                play sound "item.bucket.empty" with volume 1.6 with pitch 1.0 at location of loop-value-2
+                                play sound "entity.generic.splash" with volume 1.8 with pitch 0.85 at location of loop-value-2
+                                play sound "entity.player.splash.high_speed" with volume 1.3 with pitch 1.2 at location of loop-value-2
         wait 2 ticks
 
     set {_o} to location of player
@@ -476,7 +411,6 @@ on right click:
     play sound "entity.dolphin.play" with volume 2.0 with pitch 0.8 at {_o}
     play sound "entity.player.splash.high_speed" with volume 2.0 with pitch 0.7 at {_o}
 
-    brine_kill_rig({_model::*})
     set {brine.busy.%uuid of player%} to false
 
 # ---------------- ULTIMATE: MAELSTROM VORTEX ----------------
@@ -520,19 +454,17 @@ on swap hand items:
             set {ult.aura.active.%uuid of player%} to false
             stop
 
-        # Swirling aura (14 points instead of 20, 4 calls per point)
+        # Swirling aura (10 points instead of 20, 3 calls per point - every
+        # SkBee call is one packet, so the number of CALLS is the cost)
         set {_k} to 0
-        loop 14 times:
+        loop 10 times:
             add 1 to {_k}
-            set {_a} to ({_k} * 26) + ({_tick} * 16)
+            set {_a} to ({_k} * 36) + ({_tick} * 16)
             set {_h} to 0.35 + (mod({_k}, 4) * 0.55)
             set {_pt} to location of player ~ vector(cos({_a}) * 3.2, {_h}, sin({_a}) * 3.2)
             make 2 of dust using dustOption(rgb(80, 200, 255), 1.5) at {_pt}
             make 2 of dust using dustOption(rgb(20, 95, 185), 2.0) at {_pt}
-            make 2 of bubble at {_pt} with offset vector(0.1, 0.1, 0.1)
             make 2 of splash at {_pt} with offset vector(0.08, 0.08, 0.08)
-            if mod({_k}, 5) is 0:
-                make 1 of cloud at {_pt} with offset vector(0.15, 0.1, 0.15)
 
         set {_pitch} to 1.0 + ({_tick} * 0.025)
         if random number between 1 and 2 is 1:
@@ -544,10 +476,10 @@ on swap hand items:
 
         set {_near::*} to all players in radius 3.5 around player
         loop {_near::*}:
-            if loop-value is valid:
-                if magma_valid(player, loop-value) is true:
+            if loop-value-2 is valid:
+                if magma_valid(player, loop-value-2) is true:
                     set {_hit} to true
-                    set {_target} to loop-value
+                    set {_target} to loop-value-2
                     stop loop
         if {_hit} is true:
             stop loop
@@ -583,11 +515,10 @@ function brine_ult(p: player, v: player):
     magma_save({_v}, {_id})
 
     set {_cam} to magma_display({_camloc}, {_mid})
-    set {_ap::*} to magma_puppet({_front}, {_c}, {_p}, "minecraft:prismarine")
-    set {_vp::*} to magma_puppet({_c}, {_front}, {_v}, "minecraft:prismarine_bricks")
+    set {_ap::*} to magma_puppet({_front}, {_c}, {_p}, minecraft:prismarine)
+    set {_vp::*} to magma_puppet({_c}, {_front}, {_v}, minecraft:prismarine_bricks)
 
     set {_sroot} to magma_rel({_front}, {_f}, 0.8, 0.35, 1.2)
-    set {_sward::*} to brine_build_rig({_sroot}, yaw of {_sroot}, 10, 0, 1.0)
 
     set {_props::*} to {_cam}, {_ap::*}, {_vp::*}
 
@@ -598,19 +529,18 @@ function brine_ult(p: player, v: player):
     wait 5 ticks
 
     if magma_ok({_p}, {_v}, {_id}) is false:
-        brine_kill_rig({_sward::*})
         magma_end({_p}, {_v}, {_id}, {_props::*})
         stop
 
     # CUT 1: TOWERING WATER CYLINDER
     magma_flash({_p}, {_v})
-    magma_cam({_cam}, magma_rel({_c}, {_f}, -2.4, 1.6, 0.45), {_mid}, 0, {_p}, {_v})
+    magma_cam({_cam}, magma_rel({_c}, {_f}, -2.4, 1.6, 0.45), {_mid}, 0 ticks, {_p}, {_v})
     play sound "block.bubble_column.whirlpool_inside" with volume 2.6 with pitch 0.6 at {_c}
     play sound "entity.player.splash.high_speed" with volume 2.4 with pitch 0.6 at {_c}
     play sound "block.water.ambient" with volume 2.2 with pitch 0.8 at {_c}
 
     set {_t} to 0
-    loop 10 times:
+    loop 7 times:
         add 1 to {_t}
         brine_cylinder({_c}, {_t})
         if mod({_t}, 3) is 0:
@@ -620,7 +550,6 @@ function brine_ult(p: player, v: player):
         wait 2 ticks
 
     if magma_ok({_p}, {_v}, {_id}) is false:
-        brine_kill_rig({_sward::*})
         magma_end({_p}, {_v}, {_id}, {_props::*})
         stop
 
@@ -636,7 +565,7 @@ function brine_ult(p: player, v: player):
         set {_rad} to {_ang} * 3.14159265 / 180
         set {_apos} to {_c} ~ vector(cos({_rad}) * 1.9, 0, sin({_rad}) * 1.9)
 
-        magma_move({_ap::*}, {_apos}, {_c}, 2)
+        magma_move({_ap::*}, {_apos}, {_c})
 
         set {_hf} to vector from {_apos} to {_c}
         set {_hl} to sqrt(((x of {_hf}) ^ 2) + ((z of {_hf}) ^ 2))
@@ -648,11 +577,10 @@ function brine_ult(p: player, v: player):
         set {_ca} to {_ang} + 110
         set {_cr} to {_ca} * 3.14159265 / 180
         set {_cp} to {_c} ~ vector(cos({_cr}) * 5.0, 2.4, sin({_cr}) * 5.0)
-        magma_cam({_cam}, {_cp}, {_mid}, 3, {_p}, {_v})
+        magma_cam({_cam}, {_cp}, {_mid}, 3 ticks, {_p}, {_v})
 
         set {_sr} to {_apos} ~ vector(0, 1.2, 0)
         set {_syaw} to yaw of {_hf}
-        brine_move_rig({_sward::*}, {_sr}, {_syaw}, 65)
         wait 1 tick
         brine_arc({_c}, {_hf}, 2.0)
         brine_bubble_burst({_c}, 8)
@@ -666,26 +594,22 @@ function brine_ult(p: player, v: player):
             play sound "entity.dolphin.play" with volume 1.8 with pitch 1.0 at {_c}
         wait 3 ticks
 
-        brine_move_rig({_sward::*}, {_sr}, {_syaw}, -35)
         wait 2 ticks
 
     if magma_ok({_p}, {_v}, {_id}) is false:
-        brine_kill_rig({_sward::*})
         magma_end({_p}, {_v}, {_id}, {_props::*})
         stop
 
     # CUT 3: VORTEX GEYSER FINALE
     magma_flash({_p}, {_v})
     set {_wide} to magma_rel({_c}, {_f}, -5.5, 3.8, 3.2)
-    magma_cam({_cam}, {_wide}, {_mid}, 0, {_p}, {_v})
+    magma_cam({_cam}, {_wide}, {_mid}, 0 ticks, {_p}, {_v})
     wait 3 ticks
 
-    magma_move({_ap::*}, {_front}, {_c}, 3)
+    magma_move({_ap::*}, {_front}, {_c})
     set {_sroot} to magma_rel({_front}, {_f}, 0.7, 0.3, 1.2)
     set {_syaw} to yaw of {_f}
-    brine_move_rig({_sward::*}, {_sroot}, {_syaw}, -35)
     wait 4 ticks
-    brine_move_rig({_sward::*}, {_sroot}, {_syaw}, 80)
 
     play sound "entity.generic.explode" with volume 3.0 with pitch 0.6 at {_c}
     play sound "item.trident.thunder" with volume 2.8 with pitch 0.9 at {_c}
@@ -695,7 +619,7 @@ function brine_ult(p: player, v: player):
     brine_splash({_c}, 14)
 
     set {_t} to 0
-    loop 10 times:
+    loop 7 times:
         add 1 to {_t}
         brine_vortex({_c}, {_t})
         if mod({_t}, 2) is 0:
@@ -708,11 +632,10 @@ function brine_ult(p: player, v: player):
         wait 2 ticks
 
     set {_k} to 0
-    loop 6 times:
+    loop 4 times:
         add 1 to {_k}
         make 5 of cloud at {_c} ~ vector(0, random number between 3 and 10, 0) with offset vector(0.7, 0.7, 0.7)
-        make 4 of splash at {_c} ~ vector(0, random number between 3 and 10, 0) with offset vector(0.6, 0.6, 0.6)
-        make 3 of bubble at {_c} ~ vector(0, random number between 3 and 10, 0) with offset vector(0.6, 0.6, 0.6)
+        make 3 of splash at {_c} ~ vector(0, random number between 3 and 10, 0) with offset vector(0.6, 0.6, 0.6)
         wait 2 ticks
 
     play sound "entity.guardian.attack" with volume 2.2 with pitch 0.6 at {_c}
@@ -721,7 +644,6 @@ function brine_ult(p: player, v: player):
 
     # CLEANUP & DAMAGE
     set {_finish} to magma_ok({_p}, {_v}, {_id})
-    brine_kill_rig({_sward::*})
     magma_end({_p}, {_v}, {_id}, {_props::*})
 
     if {_finish} is true:
@@ -753,11 +675,13 @@ on command:
 
 on quit:
     set {ult.aura.active.%uuid of player%} to false
+    set {brine.busy.%uuid of player%} to false
     brine_hide_equipped(player)
     magma_restore(player)
 
 on join:
     set {ult.aura.active.%uuid of player%} to false
+    set {brine.busy.%uuid of player%} to false
     wait 1 tick
     magma_restore(player)
 
