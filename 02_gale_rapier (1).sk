@@ -69,7 +69,25 @@ function gale_line(a: location, b: location):
         if mod({_i}, 4) is 0:
             make 1 of sweep_attack at {_pt}
 
-# Native pose instead of a /data merge command.
+# ---------------- ABILITY 3D MODEL (native blade display) ----------------
+
+# The blade of the rapier.
+function gale_sword(l: location, look: location) :: entity:
+    set {_d} to mc_sword_display({_l}, {_look})
+    gale_thrustpose({_d}, 0, 0 ticks)
+    return {_d}
+
+# Thrust pose of the blade (no console command).
+function gale_thrustpose(d: entity, z: number, ticks: timespan):
+    if {_d} is not valid:
+        stop
+    set transformation translation of {_d} to vector(0, 0, {_z})
+    set left transformation rotation of {_d} to quaternion(cos(0.7854), sin(0.7854), 0, 0)
+    set transformation scale of {_d} to vector(1.6, 1.6, 1.6)
+    set right transformation rotation of {_d} to quaternion(0.65, -0.27, 0.65, -0.27)
+    set interpolation delay of {_d} to 0 ticks
+    set interpolation duration of {_d} to {_ticks}
+
 # ---------------- PRIMARY: WIND RINGS ----------------
 
 function gale_ring(p: player, o: location, f: vector, dmg: number):
@@ -110,18 +128,24 @@ on left click:
             stop
     set {cd.pri.%uuid of player%.gale_rapier} to now + 5 seconds
     set {_o} to location of player
-    wait 2 ticks
+    # The blade model appears in front of the player for the three thrusts.
+    set {_sword} to gale_sword({_o} ~ vector(0, 1.3, 0), {_o} ~ vector(0, 1.3, 0))
+    mc_rig_set(player, {_sword})
+    magma_follow({_sword}, player, 14)
     # Damage rises 2, 4, 6 so quick hits still count (6 HP total)
     set {_dmg} to 0
     loop 3 times:
         add 2 to {_dmg}
         set {_o} to location of player
+        gale_thrustpose({_sword}, -0.5, 1 tick)
         wait 1 tick
+        gale_thrustpose({_sword}, 1.4, 1 tick)
         magma_kick(player, 0)
         play sound "entity.breeze.shoot" with volume 1 with pitch 1.4 at {_o}
         play sound "entity.player.attack.sweep" with volume 1 with pitch 1.6 at {_o}
         gale_ring(player, {_o}, magma_forward({_o}), {_dmg})
         wait 3 ticks
+    mc_rig_clear(player)
 
 # ---------------- SECONDARY: TORNADO DASH ----------------
 
@@ -139,6 +163,11 @@ on right click:
     set {cd.sec.%uuid of player%.gale_rapier} to now + 13 seconds
     set {_o} to location of player
     set {_f} to magma_forward({_o})
+    # Flight pose: the blade is extended while the dash starts.
+    set {_sword} to gale_sword({_o} ~ vector(0, 1.3, 0), {_o} ~ vector(0, 1.3, 0))
+    mc_rig_set(player, {_sword})
+    magma_follow({_sword}, player, 14)
+    gale_thrustpose({_sword}, 1.2, 3 ticks)
     magma_kick(player, 0)
     play sound "entity.breeze.wind_burst" with volume 2 with pitch 0.8 at {_o}
     gale_burst({_o} ~ vector(0, 0.5, 0))
@@ -164,6 +193,7 @@ on right click:
                         set velocity of loop-value-2 to vector((x of {_v}) * 0.3, 0.5, (z of {_v}) * 0.3)
         set fall distance of player to 0
         wait 1 tick
+    mc_rig_clear(player)
 
 # ---------------- ULTIMATE: EYE OF THE TEMPEST ----------------
 
@@ -238,9 +268,12 @@ function gale_ult(p: player, v: player):
     set {_cam} to magma_display({_camloc}, {_c} ~ vector(0, 1.2, 0))
     set {_ap::*} to magma_puppet({_al}, {_c}, {_p}, minecraft:white_wool)
     set {_vp::*} to magma_puppet({_c}, {_al}, {_v}, minecraft:iron_block)
+    # The blade model takes part in the cutscene.
+    set {_sword} to gale_sword({_al} ~ vector(0, 1.2, 0), {_c} ~ vector(0, 1.2, 0))
     set {_props::*} to {_cam}
     add {_ap::*} to {_props::*}
     add {_vp::*} to {_props::*}
+    add {_sword} to {_props::*}
     set gamemode of {_p} to spectator
     set gamemode of {_v} to spectator
     force teleport {_p} to {_camloc}
@@ -330,7 +363,13 @@ on command:
 
 on quit:
     set {ult.aura.active.%uuid of player%} to false
+    mc_rig_clear(player)
     magma_restore(player)
+
+on death of player:
+    # "victim" is the entity that died - the only entity reference that
+    # resolves inside a death event.
+    mc_rig_clear(victim)
 
 on join:
     set {ult.aura.active.%uuid of player%} to false
@@ -340,4 +379,12 @@ on join:
 on load:
     loop all players:
         set {ult.aura.active.%uuid of loop-player%} to false
+        mc_rig_clear(loop-player)
         magma_restore(loop-player)
+    mc_cleanup_models()
+
+on unload:
+    loop all players:
+        mc_rig_clear(loop-player)
+        magma_restore(loop-player)
+    mc_cleanup_models()

@@ -12,8 +12,9 @@
 #    (116 command dispatches in one tick!) plus a tagged "@e[tag=...]" scan
 #    every time it moved. It is now built and moved with native Skript 2.10
 #    display expressions and native teleports: zero command dispatches.
-#  * The equipped hand model is ONE item display instead of 29 block displays
-#    per player that were re-sent with a command every tick.
+#  * There is NO floating sword model while the weapon is merely equipped.
+#    The 3D cutlass only exists WHILE an ability runs - the per-tick
+#    equipped-hand display was removed on purpose.
 #  * Arcs / cylinder / vortex run fewer, bigger steps (every SkBee call is one
 #    packet, so the number of CALLS is what costs server time).
 #  * Entity scans happen ONCE per ability instead of once per animation step.
@@ -137,104 +138,77 @@ function brine_vortex(c: location, t: number):
         if mod({_k}, 4) is 0:
             make 1 of sweep_attack at {_pt}
 
-# ---------------- EQUIPPED 3D HAND MODEL (ONE DISPLAY - ZERO COMMANDS) ----------------
+# ---------------- ABILITY 3D MODEL (29 part native voxel rig) ----------------
 
-function brine_spawn_equipped(p: player):
-    set {_id} to "%uuid of {_p}%"
-    set {_loc} to location of {_p}
-    set {_eye} to {_loc} ~ vector(0, 1.62, 0)
-    # ONE item display carries the hand model (a full voxel rig would cost 29
-    # entities and 29 teleports per player per tick).
-    spawn an item display at {_eye}
+# One voxel of the cutlass.
+function brine_voxel(root: location, yaw: number, pitch: number, roll: number, bd: blockdata, tx: number, ty: number, tz: number, sx: number, sy: number, sz: number) :: entity:
+    set {_loc} to location(x-coordinate of {_root}, y-coordinate of {_root}, z-coordinate of {_root}, world of {_root}, {_yaw}, {_pitch})
+    spawn a block display at {_loc}
     set {_d} to last spawned entity
-    # Fill it with the sword the player is actually holding.
-    set the item inside of {_d} to tool of {_p}
-    # A sword item is rendered flat in the XY plane (blade along +Y, face along
-    # +Z). The voxel sword this replaces pointed along the display's local +Z,
-    # so the model is rotated by 120 degrees around (1,1,1): +Y -> +Z (blade
-    # forward) and +Z -> +X (flat side to the right) - the old blade layout.
-    set left transformation rotation of {_d} to quaternion(0.5, 0.5, 0.5, 0.5)
-    set transformation scale of {_d} to vector(1.4, 1.4, 1.4)
-    # Move the model back so the guard sits on the display origin.
-    set transformation translation of {_d} to vector(0, 0, -0.25)
+    set metadata "tokira_model" of {_d} to true
+    set block data of {_d} to {_bd}
+
+    set {_hr} to {_roll} / 2
+    set {_qz} to sin({_hr})
+    set {_qw} to cos({_hr})
+
+    set transformation translation of {_d} to vector({_tx}, {_ty}, {_tz})
+    set transformation scale of {_d} to vector({_sx}, {_sy}, {_sz})
+    set left transformation rotation of {_d} to quaternion({_qw}, 0, 0, {_qz})
+    set display view range of {_d} to 8
+    set block light override of {_d} to 15
+    set sky light override of {_d} to 15
     set teleport duration of {_d} to 1 tick
-    set {brine.hand.%{_id}%} to {_d}
+    return {_d}
 
-function brine_hide_equipped(p: player):
-    set {_id} to "%uuid of {_p}%"
-    if {brine.hand.%{_id}%} is set:
-        set {_d} to {brine.hand.%{_id}%}
-        if {_d} is valid:
-            kill {_d}
-        delete {brine.hand.%{_id}%}
+# The 29 part Brine Cutlass.
+function brine_build_rig(root: location, yaw: number, pitch: number, roll: number, sc: number) :: entities:
+    set {_m::1} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, gold_block, 0, -0.98 * {_sc}, 0, 0.34 * {_sc}, 0.20 * {_sc}, 0.34 * {_sc})
+    set {_m::2} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine_bricks, 0, -1.14 * {_sc}, 0, 0.22 * {_sc}, 0.14 * {_sc}, 0.22 * {_sc})
+    set {_m::3} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, dark_prismarine, 0, -0.55 * {_sc}, 0, 0.18 * {_sc}, 0.68 * {_sc}, 0.18 * {_sc})
+    set {_m::4} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, cyan_concrete, 0, -0.42 * {_sc}, 0, 0.23 * {_sc}, 0.09 * {_sc}, 0.23 * {_sc})
+    set {_m::5} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, cyan_concrete, 0, -0.68 * {_sc}, 0, 0.23 * {_sc}, 0.09 * {_sc}, 0.23 * {_sc})
+    set {_m::6} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, yellow_concrete, 0, -0.12 * {_sc}, 0, 0.34 * {_sc}, 0.16 * {_sc}, 0.34 * {_sc})
 
-function brine_update_equipped(p: player):
-    set {_id} to "%uuid of {_p}%"
-    if {brine.hand.%{_id}%} is not set:
-        stop
-    set {_d} to {brine.hand.%{_id}%}
-    if {_d} is not valid:
-        delete {brine.hand.%{_id}%}
-        stop
-    set {_loc} to location of {_p}
-    set {_yaw} to yaw of {_loc}
-    set {_pitch} to pitch of {_loc}
-    set {_cp} to cos({_pitch})
-    set {_sp} to sin({_pitch})
-    set {_sy} to sin({_yaw})
-    set {_cy} to cos({_yaw})
+    set {_m::7} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, cyan_concrete, 0, 0.08 * {_sc}, 0, 0.48 * {_sc}, 0.28 * {_sc}, 0.44 * {_sc})
+    set {_m::8} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, sea_lantern, 0, 0.08 * {_sc}, 0.18 * {_sc}, 0.24 * {_sc}, 0.24 * {_sc}, 0.18 * {_sc})
+    set {_m::9} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine_bricks, -0.44 * {_sc}, 0.08 * {_sc}, 0, 0.44 * {_sc}, 0.26 * {_sc}, 0.38 * {_sc})
+    set {_m::10} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine_bricks, 0.44 * {_sc}, 0.08 * {_sc}, 0, 0.44 * {_sc}, 0.26 * {_sc}, 0.38 * {_sc})
+    set {_m::11} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, light_blue_concrete, -0.70 * {_sc}, 0.14 * {_sc}, 0, 0.20 * {_sc}, 0.34 * {_sc}, 0.32 * {_sc})
+    set {_m::12} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, light_blue_concrete, 0.70 * {_sc}, 0.14 * {_sc}, 0, 0.20 * {_sc}, 0.34 * {_sc}, 0.32 * {_sc})
+    set {_m::13} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, purple_concrete, -0.38 * {_sc}, 0.08 * {_sc}, 0.18 * {_sc}, 0.24 * {_sc}, 0.10 * {_sc}, 0.16 * {_sc})
+    set {_m::14} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, purple_concrete, 0.38 * {_sc}, 0.08 * {_sc}, 0.18 * {_sc}, 0.24 * {_sc}, 0.10 * {_sc}, 0.16 * {_sc})
 
-    set {_fx} to 0 - ({_sy} * {_cp})
-    set {_fy} to 0 - {_sp}
-    set {_fz} to {_cy} * {_cp}
-    set {_rx} to 0 - {_cy}
-    set {_rz} to 0 - {_sy}
-    set {_ux} to {_sy} * {_sp}
-    set {_uy} to {_cp}
-    set {_uz} to 0 - ({_cy} * {_sp})
+    set {_m::15} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine, 0, 1.08 * {_sc}, 0, 0.42 * {_sc}, 1.72 * {_sc}, 0.18 * {_sc})
+    set {_m::16} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, light_gray_concrete, -0.24 * {_sc}, 1.08 * {_sc}, 0, 0.12 * {_sc}, 1.78 * {_sc}, 0.15 * {_sc})
+    set {_m::17} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, light_gray_concrete, 0.24 * {_sc}, 1.08 * {_sc}, 0, 0.12 * {_sc}, 1.78 * {_sc}, 0.15 * {_sc})
+    set {_m::18} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, white_concrete, 0, 1.08 * {_sc}, 0.05 * {_sc}, 0.24 * {_sc}, 1.62 * {_sc}, 0.15 * {_sc})
+    set {_m::19} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, cyan_concrete, 0, 1.08 * {_sc}, 0.11 * {_sc}, 0.14 * {_sc}, 1.48 * {_sc}, 0.09 * {_sc})
+    set {_m::20} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, sea_lantern, 0, 1.08 * {_sc}, 0.14 * {_sc}, 0.07 * {_sc}, 1.15 * {_sc}, 0.07 * {_sc})
+    set {_m::21} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, purple_concrete, -0.10 * {_sc}, 1.08 * {_sc}, 0.12 * {_sc}, 0.05 * {_sc}, 1.38 * {_sc}, 0.07 * {_sc})
+    set {_m::22} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, purple_concrete, 0.10 * {_sc}, 1.08 * {_sc}, 0.12 * {_sc}, 0.05 * {_sc}, 1.38 * {_sc}, 0.07 * {_sc})
 
-    set {_ex} to x-coordinate of {_loc}
-    set {_ey} to (y-coordinate of {_loc}) + 1.62
-    set {_ez} to z-coordinate of {_loc}
-    set {_wx} to {_ex} + ({_fx} * 0.52) + ({_rx} * 0.36) - ({_ux} * 0.36)
-    set {_wy} to {_ey} + ({_fy} * 0.52) - ({_uy} * 0.36)
-    set {_wz} to {_ez} + ({_fz} * 0.52) + ({_rz} * 0.36) - ({_uz} * 0.36)
-    set {_root} to location({_wx}, {_wy}, {_wz}, world of {_loc})
+    set {_m::23} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine_bricks, -0.34 * {_sc}, 0.72 * {_sc}, 0, 0.16 * {_sc}, 0.18 * {_sc}, 0.21 * {_sc})
+    set {_m::24} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine_bricks, -0.34 * {_sc}, 1.42 * {_sc}, 0, 0.16 * {_sc}, 0.18 * {_sc}, 0.21 * {_sc})
+    set {_m::25} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine_bricks, 0.34 * {_sc}, 0.72 * {_sc}, 0, 0.16 * {_sc}, 0.18 * {_sc}, 0.21 * {_sc})
+    set {_m::26} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, prismarine_bricks, 0.34 * {_sc}, 1.42 * {_sc}, 0, 0.16 * {_sc}, 0.18 * {_sc}, 0.21 * {_sc})
 
-    set {_ryaw} to {_yaw} + 12
-    set {_rpitch} to {_pitch} + 18
-    if {_rpitch} > 75:
-        set {_rpitch} to 75
-    if {_rpitch} < -75:
-        set {_rpitch} to -75
+    set {_m::27} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, light_blue_concrete, 0, 2.05 * {_sc}, 0.04 * {_sc}, 0.38 * {_sc}, 0.36 * {_sc}, 0.16 * {_sc})
+    set {_m::28} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, cyan_concrete, 0, 2.32 * {_sc}, 0.09 * {_sc}, 0.28 * {_sc}, 0.32 * {_sc}, 0.16 * {_sc})
+    set {_m::29} to brine_voxel({_root}, {_yaw}, {_pitch}, {_roll}, white_concrete, 0, 2.56 * {_sc}, 0.15 * {_sc}, 0.16 * {_sc}, 0.26 * {_sc}, 0.14 * {_sc})
 
-    set {_dest} to location({_wx}, {_wy}, {_wz}, world of {_loc}, {_ryaw}, {_rpitch})
-    force teleport {_d} to {_dest}
+    return {_m::*}
 
-every 1 tick:
-    loop all players:
-        set {_p} to loop-player
-        set {_id} to "%uuid of {_p}%"
-        if {brine.busy.%{_id}%} is true:
-            if {brine.hand.%{_id}%} is set:
-                brine_hide_equipped({_p})
-        else:
-            if {in.cutscene.%{_id}%} is true:
-                if {brine.hand.%{_id}%} is set:
-                    brine_hide_equipped({_p})
-            else:
-                if name of {_p}'s tool contains "Brine Cutlass":
-                    # Spawn and update are NOT done in the same tick: the
-                    # reference warns that a display which is rotated or
-                    # teleported on its spawn tick skips the client side
-                    # interpolation.  The first update happens one tick later.
-                    if {brine.hand.%{_id}%} is not set:
-                        brine_spawn_equipped({_p})
-                    else:
-                        brine_update_equipped({_p})
-                else:
-                    if {brine.hand.%{_id}%} is set:
-                        brine_hide_equipped({_p})
+# Moves the whole rig with ONE Skript effect call.
+function brine_move_rig(parts: entities, root: location, yaw: number, pitch: number):
+    set {_loc} to location(x-coordinate of {_root}, y-coordinate of {_root}, z-coordinate of {_root}, world of {_root}, {_yaw}, {_pitch})
+    force teleport {_parts::*} to {_loc}
+
+# Removes the rig.
+function brine_kill_rig(parts: entities):
+    loop {_parts::*}:
+        if loop-value is valid:
+            kill loop-value
 
 # ---------------- PRIMARY: PRESSURIZED WATER JET ----------------
 
@@ -251,12 +225,14 @@ on left click:
             stop
     set {cd.pri.%uuid of player%.brine_cutlass} to now + 6 seconds
     set {brine.busy.%uuid of player%} to true
-    brine_hide_equipped(player)
 
     set {_o} to location of player
     set {_f} to magma_forward({_o})
     set {_yaw} to yaw of {_o}
     set {_root} to {_o} ~ vector((x of {_f}) * 1.2, 0.9, (z of {_f}) * 1.2)
+    # The 29 part Brine Cutlass appears for the diagonal upward slash.
+    set {_model::*} to brine_build_rig({_root}, {_yaw}, -30, 0, 1.0)
+    mc_rig_set(player, {_model::*})
     wait 1 tick
 
     play sound "block.bubble_column.upwards_inside" with volume 1.0 with pitch 1.2 at {_o}
@@ -267,7 +243,9 @@ on left click:
             stop loop
         set {_o} to location of player
         set {_f} to magma_forward({_o})
+        set {_yaw} to yaw of {_o}
         set {_root} to {_o} ~ vector((x of {_f}) * 1.2, 0.9, (z of {_f}) * 1.2)
+        brine_move_rig({_model::*}, {_root}, {_yaw}, -30)
         brine_dust({_o} ~ vector(0, 1.2, 0), 4, 0.45)
         wait 1 tick
 
@@ -284,6 +262,7 @@ on left click:
             set {_yaw} to yaw of {_o}
             set {_root} to {_o} ~ vector((x of {_f}) * 1.2, 0.9, (z of {_f}) * 1.2)
         set {_ang} to -30 + ({_ps} * 16)
+        brine_move_rig({_model::*}, {_root}, {_yaw}, {_ang})
         brine_arc({_o}, {_f}, 1.6 + ({_ps} * 0.25))
         wait 1 tick
     magma_kick(player, -6)
@@ -324,6 +303,7 @@ on left click:
     play sound "item.bucket.empty" with volume 1.8 with pitch 0.7 at {_end}
     play sound "entity.fish.swim" with volume 1.5 with pitch 0.6 at {_end}
 
+    mc_rig_clear(player)
     set {brine.busy.%uuid of player%} to false
 
 # ---------------- SECONDARY: CRASHING WAVE (270 SPIN) ----------------
@@ -341,18 +321,21 @@ on right click:
             stop
     set {cd.sec.%uuid of player%.brine_cutlass} to now + 15 seconds
     set {brine.busy.%uuid of player%} to true
-    brine_hide_equipped(player)
 
     set {_o} to location of player
     set {_f} to magma_forward({_o})
     set {_yaw} to yaw of {_o}
     set {_root} to {_o} ~ vector((x of {_f}) * 0.8, 1.2, (z of {_f}) * 0.8)
+    # The 29 part Brine Cutlass appears for the 270 degree horizontal spin.
+    set {_model::*} to brine_build_rig({_root}, {_yaw}, 75, 0, 1.0)
+    mc_rig_set(player, {_model::*})
     wait 1 tick
 
     play sound "block.bubble_column.whirlpool_inside" with volume 1.8 with pitch 0.8 at {_o}
     play sound "item.bucket.fill" with volume 1.5 with pitch 0.9 at {_o}
     play sound "entity.dolphin.ambient" with volume 1.2 with pitch 0.9 at {_o}
     brine_foam({_o} ~ vector(0, 0.4, 0), 6, 0.6)
+    brine_move_rig({_model::*}, {_root}, {_yaw}, 75)
     wait 4 ticks
 
     play sound "item.trident.riptide_2" with volume 2.0 with pitch 0.9 at {_o}
@@ -371,6 +354,7 @@ on right click:
         set {_baseyaw} to yaw of {_o}
         set {_syaw} to {_baseyaw} + {_ang}
         set {_sr} to {_o} ~ vector((x of {_f}) * 0.8, 1.2, (z of {_f}) * 0.8)
+        brine_move_rig({_model::*}, {_sr}, {_syaw}, 82)
         brine_wave_arc({_o}, {_sf}, 3.6)
 
         if mod({_spin}, 2) is 0:
@@ -411,6 +395,7 @@ on right click:
     play sound "entity.dolphin.play" with volume 2.0 with pitch 0.8 at {_o}
     play sound "entity.player.splash.high_speed" with volume 2.0 with pitch 0.7 at {_o}
 
+    mc_rig_clear(player)
     set {brine.busy.%uuid of player%} to false
 
 # ---------------- ULTIMATE: MAELSTROM VORTEX ----------------
@@ -519,8 +504,10 @@ function brine_ult(p: player, v: player):
     set {_vp::*} to magma_puppet({_c}, {_front}, {_v}, minecraft:prismarine_bricks)
 
     set {_sroot} to magma_rel({_front}, {_f}, 0.8, 0.35, 1.2)
+    # The cutlass model performs the five hit spin combo.
+    set {_sward::*} to brine_build_rig({_sroot}, yaw of {_sroot}, 10, 0, 1.0)
 
-    set {_props::*} to {_cam}, {_ap::*}, {_vp::*}
+    set {_props::*} to {_cam}, {_ap::*}, {_vp::*}, {_sward::*}
 
     set gamemode of {_p} to spectator
     set gamemode of {_v} to spectator
@@ -581,6 +568,7 @@ function brine_ult(p: player, v: player):
 
         set {_sr} to {_apos} ~ vector(0, 1.2, 0)
         set {_syaw} to yaw of {_hf}
+        brine_move_rig({_sward::*}, {_sr}, {_syaw}, 65)
         wait 1 tick
         brine_arc({_c}, {_hf}, 2.0)
         brine_bubble_burst({_c}, 8)
@@ -594,6 +582,7 @@ function brine_ult(p: player, v: player):
             play sound "entity.dolphin.play" with volume 1.8 with pitch 1.0 at {_c}
         wait 3 ticks
 
+        brine_move_rig({_sward::*}, {_sr}, {_syaw}, -35)
         wait 2 ticks
 
     if magma_ok({_p}, {_v}, {_id}) is false:
@@ -609,7 +598,9 @@ function brine_ult(p: player, v: player):
     magma_move({_ap::*}, {_front}, {_c})
     set {_sroot} to magma_rel({_front}, {_f}, 0.7, 0.3, 1.2)
     set {_syaw} to yaw of {_f}
+    brine_move_rig({_sward::*}, {_sroot}, {_syaw}, -35)
     wait 4 ticks
+    brine_move_rig({_sward::*}, {_sroot}, {_syaw}, 80)
 
     play sound "entity.generic.explode" with volume 3.0 with pitch 0.6 at {_c}
     play sound "item.trident.thunder" with volume 2.8 with pitch 0.9 at {_c}
@@ -676,8 +667,13 @@ on command:
 on quit:
     set {ult.aura.active.%uuid of player%} to false
     set {brine.busy.%uuid of player%} to false
-    brine_hide_equipped(player)
+    mc_rig_clear(player)
     magma_restore(player)
+
+on death of player:
+    # "victim" is the entity that died - the only entity reference that
+    # resolves inside a death event.
+    mc_rig_clear(victim)
 
 on join:
     set {ult.aura.active.%uuid of player%} to false
@@ -686,14 +682,16 @@ on join:
     magma_restore(player)
 
 on load:
-    delete {brine.hand::*}
     delete {brine.busy::*}
     loop all players:
         set {ult.aura.active.%uuid of loop-player%} to false
         set {brine.busy.%uuid of loop-player%} to false
+        mc_rig_clear(loop-player)
         magma_restore(loop-player)
+    mc_cleanup_models()
 
 on unload:
     loop all players:
-        brine_hide_equipped(loop-player)
+        mc_rig_clear(loop-player)
         magma_restore(loop-player)
+    mc_cleanup_models()

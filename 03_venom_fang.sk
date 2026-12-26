@@ -140,6 +140,14 @@ every 1 second:
                     venom_clear_pool({_pid})
                     remove {_pid} from {venom.pools::*}
 
+# ---------------- ABILITY 3D MODEL (native blade display) ----------------
+
+# The blade of the fang.
+function venom_sword(l: location, look: location, angle: number) :: entity:
+    set {_d} to mc_sword_display({_l}, {_look})
+    magma_pose({_d}, {_angle}, 0 ticks, 0)
+    return {_d}
+
 # ---------------- PRIMARY: ACID GLOB ----------------
 
 on left click:
@@ -159,13 +167,15 @@ on left click:
     set {_f} to magma_forward({_o})
 
     # ===== T=0: Charge starts =====
+    # The blade model materialises and follows the player during the charge.
+    set {_sword} to venom_sword({_o} ~ vector(0, 1.3, 0), {_o} ~ vector(0, 1.3, 0), -40)
+    mc_rig_set(player, {_sword})
     play sound "entity.breeze.idle_air" with volume 0.8 with pitch 1.0 at {_o}
     play sound "block.brewing_stand.brew" with volume 0.5 with pitch 1.5 at {_o} ~ vector(0, 1.3, 0)
 
-    # The 13 tick charge phase used to be produced by the sword model helper
-    # (magma_follow).  The model is gone, so the wait is explicit now -
-    # without it the whole combo fires in a single tick.
-    wait 13 ticks
+    # The charge phase lasts 13 ticks - the blade model follows the player
+    # during that time (magma_follow blocks for exactly that long).
+    magma_follow({_sword}, player, 13)
 
     # ===== T=13: Charge completes =====
     play sound "item.bottle.fill_dragonbreath" with volume 1.2 with pitch 0.8 at {_o} ~ vector(0, 1.3, 0)
@@ -180,6 +190,7 @@ on left click:
     # ===== T=15: First swing =====
     set velocity of player to vector((x of {_f}) * 0.6, 0.25, (z of {_f}) * 0.6)
     magma_kick(player, -7)
+    magma_pose({_sword}, 45, 2 ticks, 0)
     play sound "entity.player.attack.sweep" with volume 1.5 with pitch 1.0 at {_o}
     play sound "entity.breeze.shoot" with volume 1.2 with pitch 1.2 at {_o}
     magma_arc({_o}, {_f}, -50, 45)
@@ -188,6 +199,7 @@ on left click:
 
     # ===== T=17: Second swing (heavier) =====
     magma_kick(player, 7)
+    magma_pose({_sword}, 135, 2 ticks, 0)
     play sound "entity.player.attack.sweep" with volume 1.5 with pitch 0.85 at {_o}
     play sound "entity.breeze.shoot" with volume 1.2 with pitch 1.0 at {_o}
     play sound "entity.slime.attack" with volume 1.5 with pitch 0.7 at {_o}
@@ -233,6 +245,8 @@ on left click:
     # ===== Temporary poison puddle =====
     venom_pool({_end}, 2.5, "%uuid of player%_%random integer between 1 and 999999%")
 
+    mc_rig_clear(player)
+
 
 # ---------------- SECONDARY: TOXIC SPORES ----------------
 
@@ -251,6 +265,11 @@ on right click:
 
     set {_o} to location of player
 
+    # The blade model rises with the user and spins during the wind-up.
+    set {_sword} to venom_sword({_o} ~ vector(0, 1.3, 0), {_o} ~ vector(0, 1.3, 0), 0)
+    mc_rig_set(player, {_sword})
+    magma_follow({_sword}, player, 16)
+
     # ===== T=0: Wind-up (sword rises) =====
     play sound "entity.breeze.idle_air" with volume 1.5 with pitch 0.8 at {_o}
     play sound "block.brewing_stand.brew" with volume 1.2 with pitch 0.7 at {_o}
@@ -260,18 +279,22 @@ on right click:
     venom_splash({_o} ~ vector(0, 0.5, 0), 6)
 
     # ===== Spin wind-up (T=16-24): 4 quadrant rotations =====
+    magma_pose({_sword}, 90, 2 ticks, 0)
     play sound "entity.player.attack.sweep" with volume 1.2 with pitch 0.9 at {_o}
     play sound "entity.breeze.shoot" with volume 1.0 with pitch 1.2 at {_o}
     wait 2 ticks
 
+    magma_pose({_sword}, 180, 2 ticks, 0)
     play sound "entity.player.attack.sweep" with volume 1.2 with pitch 1.0 at {_o}
     play sound "entity.breeze.shoot" with volume 1.0 with pitch 1.3 at {_o}
     wait 2 ticks
 
+    magma_pose({_sword}, 270, 2 ticks, 0)
     play sound "entity.player.attack.sweep" with volume 1.2 with pitch 1.1 at {_o}
     play sound "entity.breeze.shoot" with volume 1.0 with pitch 1.4 at {_o}
     wait 2 ticks
 
+    magma_pose({_sword}, 360, 2 ticks, 0)
     play sound "entity.player.attack.sweep" with volume 1.4 with pitch 1.2 at {_o}
     play sound "entity.breeze.shoot" with volume 1.2 with pitch 1.5 at {_o}
     wait 2 ticks
@@ -319,6 +342,7 @@ on right click:
     play sound "entity.illager.celebrate" with volume 1.5 with pitch 0.8 at {_o}
 
     wait 6 ticks
+    mc_rig_clear(player)
 
 # ---------------- ULTIMATE: VIPER'S PARALYSIS ----------------
 
@@ -427,9 +451,12 @@ function venom_ult(p: player, v: player):
     set {_cam} to magma_display({_camloc}, {_c} ~ vector(0, 1, 0))
     set {_ap::*} to magma_puppet({_front}, {_c}, {_p}, minecraft:green_stained_glass)
     set {_vp::*} to magma_puppet({_c}, {_front}, {_v}, minecraft:lime_stained_glass)
+    # The blade model takes part in the cutscene.
+    set {_sword} to venom_sword({_front} ~ vector(0, 1.2, 0), {_c} ~ vector(0, 1.2, 0), 150)
     set {_props::*} to {_cam}
     add {_ap::*} to {_props::*}
     add {_vp::*} to {_props::*}
+    add {_sword} to {_props::*}
 
     set gamemode of {_p} to spectator
     set gamemode of {_v} to spectator
@@ -507,6 +534,7 @@ function venom_ult(p: player, v: player):
     wait 2 ticks
 
     # First slash - right to left
+    magma_pose({_sword}, 45, 2 ticks, 0)
     wait 2 ticks
     venom_crescent({_behind}, {_f}, 1.5)
     play sound "entity.player.attack.sweep" with volume 2.5 with pitch 0.6 at {_c}
@@ -515,6 +543,7 @@ function venom_ult(p: player, v: player):
     wait 2 ticks
 
     # Second slash - left to right
+    magma_pose({_sword}, 135, 2 ticks, 0)
     wait 2 ticks
     venom_crescent({_behind}, {_f}, 1.5)
     play sound "entity.player.attack.sweep" with volume 2.5 with pitch 0.8 at {_c}
@@ -617,7 +646,13 @@ on command:
 
 on quit:
     set {ult.aura.active.%uuid of player%} to false
+    mc_rig_clear(player)
     magma_restore(player)
+
+on death of player:
+    # "victim" is the entity that died - the only entity reference that
+    # resolves inside a death event.
+    mc_rig_clear(victim)
 
 on join:
     set {ult.aura.active.%uuid of player%} to false
@@ -627,14 +662,18 @@ on join:
 on load:
     loop all players:
         set {ult.aura.active.%uuid of loop-player%} to false
+        mc_rig_clear(loop-player)
         magma_restore(loop-player)
+    mc_cleanup_models()
     loop {venom.pools::*}:
         venom_clear_pool(loop-value)
     delete {venom.pools::*}
 
 on unload:
     loop all players:
+        mc_rig_clear(loop-player)
         magma_restore(loop-player)
     loop {venom.pools::*}:
         venom_clear_pool(loop-value)
     delete {venom.pools::*}
+    mc_cleanup_models()
