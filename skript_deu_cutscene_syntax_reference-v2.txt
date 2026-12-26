@@ -1,0 +1,187 @@
+================================================================================
+TECHNICAL SYNTAX SPECIFICATION FOR PAPER 26.3 CUSTOM SWORDS
+Plugins: Skript 2.10+, SkBee, PacketEvents, DisplayEntityUtils
+Cutscene Method: Pure-Skript Multi-Cut Item Display Spectator Camera (No External Plugin)
+================================================================================
+
+NOTE FOR CODING AGENT:
+If you are unsure about any exact expression, effect, or condition for DisplayEntityUtils,
+SkBee, or Skript 2.10+ on Paper 26.3, search the web (SkriptHub, skUnity docs, GitHub)
+to verify the exact syntax before outputting code. Never leave placeholders.
+
+--------------------------------------------------------------------------------
+1. KEYBIND EVENTS & SWORD DETECTION
+--------------------------------------------------------------------------------
+- Shift + Left-Click (Primary):
+    on left click:
+        player is sneaking
+        name of player's tool contains "<SWORD_NAME>"
+        cancel event
+
+- Shift + Right-Click (Secondary):
+    on right click:
+        player is sneaking
+        name of player's tool contains "<SWORD_NAME>"
+        cancel event
+
+- Shift + F (Ultimate Aura Activation):
+    on swap hand items:
+        player is sneaking
+        name of player's tool contains "<SWORD_NAME>"
+        cancel event
+
+--------------------------------------------------------------------------------
+2. COOLDOWN & GLOBAL ULTIMATE LOCK ARCHITECTURE
+--------------------------------------------------------------------------------
+- Use unique per-sword timestamp variables so swords never conflict:
+    {cd.pri.%uuid of player%.<sword_id>}
+    {cd.sec.%uuid of player%.<sword_id>}
+    {cd.ult.%uuid of player%.<sword_id>}
+    {ult.global.lock.%uuid of player%}
+
+- Cooldown Check Pattern:
+    if {cd.pri.%uuid of player%.<sword_id>} is set:
+        if now is less than {cd.pri.%uuid of player%.<sword_id>}:
+            set {_rem} to difference between now and {cd.pri.%uuid of player%.<sword_id>}
+            send action bar "&cPrimary on cooldown: &e%{_rem}%" to player
+            stop
+    set {cd.pri.%uuid of player%.<sword_id>} to now + <CD_PRIMARY> seconds
+
+- Global Ultimate Lock Rule (30 Seconds):
+    - Check {ult.global.lock.%uuid of player%} BEFORE activating the 5s aura.
+    - Set {ult.global.lock.%uuid of player%} to now + 30 seconds ONLY when an enemy
+      actually touches the 5s aura (Ult Hit), NEVER when the aura misses!
+
+--------------------------------------------------------------------------------
+3. 5-SECOND CONTACT AURA LOOP (SHIFT + F)
+--------------------------------------------------------------------------------
+    if {ult.aura.active.%uuid of player%} is true:
+        stop
+    set {ult.aura.active.%uuid of player%} to true
+    set {_hit} to false
+
+    loop 20 times:
+        if {ult.aura.active.%uuid of player%} is false:
+            stop loop
+        # Spawn swirling aura particles around player every 5 ticks
+        set {_angle} to loop-number * 36
+        set {_ox} to cos({_angle}) * 3.5
+        set {_oz} to sin({_angle}) * 3.5
+        make 8 of flame at (location of player ~ vector({_ox}, 1, {_oz})) with offset vector(0.1, 0.3, 0.1) with extra 0.02
+
+        # Detect enemy player contact within radius 3.5
+        loop all players in radius 3.5 around player:
+            loop-player is not player
+            gamemode of loop-player is survival or adventure
+            set {_hit} to true
+            set {_target} to loop-player
+            stop loop
+        if {_hit} is true:
+            stop loop
+        wait 5 ticks
+
+    set {ult.aura.active.%uuid of player%} to false
+
+    if {_hit} is true:
+        set {cd.ult.%uuid of player%.<sword_id>} to now + <CD_ULT_HIT> seconds
+        set {ult.global.lock.%uuid of player%} to now + 30 seconds
+        # -> Run Pure-Skript Ultimate Cutscene + DEU Animations + Damage
+    else:
+        set {cd.ult.%uuid of player%.<sword_id>} to now + <CD_ULT_MISS> seconds
+        send action bar "&7Ultimate aura faded — whiff cooldown applied." to player
+
+--------------------------------------------------------------------------------
+4. PURE-SKRIPT ANIME CUTSCENE ENGINE (ITEM_DISPLAY CAMERA + SPECTATOR LOCK)
+--------------------------------------------------------------------------------
+Because no external cutscene plugin is used, build dynamic Naruto Ultimate Ninja Storm
+style cutscenes purely in Skript using invisible `item_display` camera entities:
+
+- How Camera Cuts & Zooms Work:
+    1. Save original gamemode and location of both `player` (attacker) and `{_target}` (victim).
+    2. Spawn an invisible `item_display` camera entity at the initial camera angle.
+    3. Set `{in.cutscene.%uuid of player%}` and `{in.cutscene.%uuid of {_target}%}` to true.
+    4. Set `gamemode` of both players to `spectator` and set `spectator target` of both
+       players to `{_cam}`.
+    5. Instant Anime Cut: Set `teleport duration of {_cam} to 0` and teleport `{_cam}`
+       to a new camera angle (e.g., low angle, sky angle, victim close-up).
+    6. Dramatic Zoom-In / Pan: Set `teleport duration of {_cam} to 8` (8 ticks = 0.4s)
+       and teleport `{_cam}` slightly closer or higher.
+    7. Screen Shake: Alternate yaw/pitch of `{_cam}` by +/- 3 degrees every 1-2 ticks during impacts.
+    8. Impact Frames: Send 2-tick black/white title flash (`send title "█" with fadein 0 ticks and stay 2 ticks`)
+       right before major cuts.
+    9. Cleanup: Kill `{_cam}`, set `{in.cutscene...}` to false, restore `gamemode` and `teleport`
+       both players back to safe positions, then apply final damage/knockback.
+
+- Prevent Players From Exiting Spectator Camera Early (Include once in core script):
+    on player stop spectating:
+        if {in.cutscene.%uuid of player%} is true:
+            cancel event
+
+    on player toggle sneak:
+        if {in.cutscene.%uuid of player%} is true:
+            cancel event
+
+--------------------------------------------------------------------------------
+5. DISPLAYENTITYUTILS (DEU) & DISPLAY ENTITY ANIMATION SYNTAX
+--------------------------------------------------------------------------------
+- Spawning Animated Sword / Limb Display Parts in Pure Skript:
+    spawn item display at {_loc}:
+        set {_part} to entity
+        set display item of {_part} to netherite sword
+        set display scale of {_part} to vector(1.5, 1.5, 1.5)
+        set teleport duration of {_part} to 4
+
+- CRITICAL INTERPOLATION RULE:
+    Always `wait 1 tick` or `2 ticks` after spawning a display entity before applying
+    its first rotation or teleport, otherwise the client skips smooth interpolation!
+
+- DisplayEntityUtils Euler Degree Rotations:
+    set deu display x rotation degrees of {_part} to -140
+    set deu display y rotation degrees of {_part} to 90
+    set deu display z rotation degrees of {_part} to 45
+
+- Native Skript 2.10+ Local Axis Rotation:
+    rotate {_part} around its local x-axis by 180 degrees
+    rotate {_part} around its local y-axis by 90 degrees
+
+- DisplayEntityUtils Saved Group Commands (if using pre-built DEU rigs):
+    spawn deu model "<model_id>" at %location%
+    play deu animation "<anim_name>" on %activegroup%
+    make %activegroup% ride %entity%
+    deu dismount %activegroup%
+
+--------------------------------------------------------------------------------
+6. SKBEE PARTICLE SYNTAX (DO NOT USE OLD `spawn 15 flame`)
+--------------------------------------------------------------------------------
+- Standard Particles:
+    make 20 of flame at {_loc} with offset vector(0.5, 0.5, 0.5) with extra 0.05
+
+- Colored Dust (dustOption):
+    make 15 of dust using dustOption(rgb(255, 50, 50), 1.5) at {_loc} with offset vector(0.3, 0.3, 0.3)
+
+- Color Transition Dust (dustTransition):
+    make 15 of dust_color_transition using dustTransition(rgb(0, 255, 255), rgb(255, 0, 255), 1.5) at {_loc}
+
+- Block Crack Particles:
+    make 25 of block using obsidian at {_loc} with offset vector(1, 0.5, 1)
+
+--------------------------------------------------------------------------------
+7. DIRECTIONAL HITBOXES & TEMPORARY BLOCK REGENERATION
+--------------------------------------------------------------------------------
+- Front-Cone Directional Targeting (For slashes/waves):
+    loop all living entities in radius 4.5 around player:
+        loop-entity is not player
+        set {_toTarget} to vector from player to loop-entity
+        if angle between vector of player and {_toTarget} <= 65:
+            damage loop-entity by 6
+
+- Safe Temporary Block Placement & Regeneration:
+    delete {_changed::*}
+    loop blocks in radius 2.5 around {_center}:
+        if loop-block is air or short grass or tall grass:
+            set loop-block to magma block
+            add location of loop-block to {_changed::*}
+    wait 6 seconds
+    loop {_changed::*}:
+        if block at loop-value is magma block:
+            set block at loop-value to air

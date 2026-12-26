@@ -1,0 +1,285 @@
+================================================================================
+CUSTOM MINECRAFT SMP SWORDS: ABILITIES, ANIMATIONS, CUTSCENES & COOLDOWNS
+Server Platform: Paper 26.3 | Plugins: Skript 2.10+, SkBee, PacketEvents, DisplayEntityUtils
+================================================================================
+
+SECTION 1: COMBAT CONTROLS & COOLDOWN ARCHITECTURE
+--------------------------------------------------------------------------------
+- Shift + Left-Click  : Primary Ability (Fast combo/projectile; DEU animation + VFX; NO cutscene)
+- Shift + Right-Click : Secondary Ability (Area/control/mobility; DEU animation + VFX; NO cutscene)
+- Shift + F           : Ultimate Ability (Activates a 5-second glowing contact aura around user.
+                        If an enemy touches/enters the aura within 5s, both players lock into
+                        a pure-Skript multi-cut Ultimate Ninja Storm style cutscene + DEU rig).
+- Ultimate Whiff Rule : If 5 seconds pass with NO enemy contact, apply the short Miss Cooldown
+                        (15s-30s) instead of the full Hit Cooldown.
+- Global Ultimate Lock: A shared 30-second global cutscene lock triggers ONLY when an Ultimate
+                        hits (never on activation or whiff), preventing hotbar-swapping chains.
+
+================================================================================
+SECTION 2: TIER COOLDOWN OVERVIEW TABLE
+================================================================================
+Tier                   | Shift+L-Click | Shift+R-Click | Shift+F (Hit) | Shift+F (Miss)
+-----------------------|---------------|---------------|---------------|---------------
+Common (1-5)           | 5s - 7s       | 12s - 15s     | 45s - 55s     | 15s
+Uncommon (6-12)        | 6s - 8s       | 14s - 18s     | 55s - 65s     | 15s
+Rare (13-18)           | 8s - 10s      | 18s - 24s     | 75s - 90s     | 20s
+Epic (19-28)           | 10s - 13s     | 22s - 28s     | 90s - 110s    | 20s
+Mythic (29-32)         | 12s - 15s     | 28s - 35s     | 120s - 135s   | 25s
+Legendary (33-36)      | 14s - 16s     | 32s - 40s     | 140s - 160s   | 25s
+Heavenly & Godly(37-40)| 15s - 20s     | 38s - 45s     | 180s - 240s   | 30s
+
+================================================================================
+SECTION 3: COMPLETE COOLDOWN TABLE (ALL 40 SWORDS)
+================================================================================
+#  | Sword Name                | Tier      | L-Click | R-Click | Ult Hit | Ult Miss
+---|---------------------------|-----------|---------|---------|---------|---------
+1  | Magma Cleaver             | Common    | 5s      | 12s     | 45s     | 15s
+2  | Gale Rapier               | Common    | 5s      | 13s     | 45s     | 15s
+3  | Venom Fang                | Common    | 6s      | 14s     | 50s     | 15s
+4  | Terracotta Broadsword     | Common    | 7s      | 15s     | 50s     | 15s
+5  | Spark Saber               | Common    | 6s      | 14s     | 55s     | 15s
+6  | Brine Cutlass             | Uncommon  | 6s      | 15s     | 55s     | 15s
+7  | Bramble Blade             | Uncommon  | 7s      | 16s     | 60s     | 15s
+8  | Sandstorm Scimitar        | Uncommon  | 7s      | 16s     | 60s     | 15s
+9  | Echo Dagger               | Uncommon  | 8s      | 18s     | 60s     | 15s
+10 | Cinder Katana             | Uncommon  | 6s      | 14s     | 65s     | 15s
+11 | Slime Maul                | Uncommon  | 7s      | 16s     | 60s     | 15s
+12 | Quartz Edge               | Uncommon  | 8s      | 18s     | 65s     | 15s
+13 | Crimson Bloodletter       | Rare      | 9s      | 20s     | 80s     | 20s
+14 | Voidwalker Blade          | Rare      | 8s      | 18s     | 75s     | 20s
+15 | Tempest Greatsword        | Rare      | 9s      | 22s     | 85s     | 20s
+16 | Obsidian Juggernaut       | Rare      | 10s     | 24s     | 85s     | 20s
+17 | Solar Flare               | Rare      | 9s      | 22s     | 90s     | 20s
+18 | Phantom Reaper            | Rare      | 10s     | 20s     | 85s     | 20s
+19 | Ametrine Prism            | Epic      | 10s     | 24s     | 95s     | 20s
+20 | Graviton Hammer-Blade     | Epic      | 11s     | 26s     | 100s    | 20s
+21 | Chrono Rapier             | Epic      | 12s     | 28s     | 110s    | 20s
+22 | Necro-Scythe              | Epic      | 10s     | 26s     | 100s    | 20s
+23 | Cyber-Neon Katana         | Epic      | 10s     | 24s     | 105s    | 20s
+24 | Abyssal Anchor-Sword      | Epic      | 11s     | 25s     | 100s    | 20s
+25 | Mycelial Sporesword       | Epic      | 10s     | 22s     | 95s     | 20s
+26 | Mirage Sabre              | Epic      | 10s     | 25s     | 100s    | 20s
+27 | Magnetar Claymore         | Epic      | 12s     | 24s     | 105s    | 20s
+28 | Dragonbreath Glaive       | Epic      | 11s     | 25s     | 110s    | 20s
+29 | Supernova Greatsword      | Mythic    | 13s     | 32s     | 125s    | 25s
+30 | World-Eater Sawblade      | Mythic    | 12s     | 30s     | 120s    | 25s
+31 | Tsukuyomi Crescent        | Mythic    | 13s     | 32s     | 130s    | 25s
+32 | Ouroboros Twin-Blade      | Mythic    | 14s     | 35s     | 135s    | 25s
+33 | Bifrost Bridge-Maker      | Legendary | 14s     | 34s     | 145s    | 25s
+34 | Leviathan Tide-Bringer    | Legendary | 15s     | 36s     | 150s    | 25s
+35 | Judgement of the Seraph   | Legendary | 15s     | 38s     | 155s    | 25s
+36 | Ragnarok Inferno          | Legendary | 16s     | 40s     | 160s    | 25s
+37 | Singularity Katana        | Heavenly  | 16s     | 40s     | 180s    | 30s
+38 | Apocalypse Horsemen Blade | Heavenly  | 15s     | 38s     | 180s    | 30s
+39 | Celestial Orrery          | Heavenly  | 18s     | 42s     | 210s    | 30s
+40 | Genesis & Oblivion        | Godly     | 20s     | 45s     | 240s    | 30s
+
+================================================================================
+SECTION 4: DETAILED ABILITIES, DEU ANIMATIONS & PURE-SKRIPT CUTSCENES
+================================================================================
+
+--- COMMON & UNCOMMON (1-12) ---
+
+1. Magma Cleaver (Common)
+   - Shift + L-Click: Launches a fiery slash wave (FLAME & LAVA) igniting front-cone foes. [DEU: Overhead -140 deg to +45 deg downward cleave].
+   - Shift + R-Click: Erupts a ring of temporary magma blocks around user (reverts in 6s), launching enemies upward. [DEU: Crouch stance, plunging sword into earth].
+   - Shift + F (Volcanic Guillotine): 5s ember aura. On contact, multi-cut camera snaps low as user uppercuts victim, leaps above, and slams them into a lava pillar.
+
+2. Gale Rapier (Common)
+   - Shift + L-Click: Fires three fast wind rings (CLOUD & SWEEP_ATTACK) dealing knockback. [DEU: Three rapid horizontal thrusts].
+   - Shift + R-Click: Dashes forward inside a mini tornado, pulling nearby players. [DEU: Horizontal 75 deg flight pose with blade extended].
+   - Shift + F (Eye of the Tempest): 5s wind-blade aura. On contact, camera orbits upward as a tornado traps victim while user dashes through 6 times in a star pattern.
+
+3. Venom Fang (Common)
+   - Shift + L-Click: Spits acid glob (SNEEZE & ITEM_SLIME) leaving a temporary poison puddle. [DEU: Left arm sweep + right-hand flick].
+   - Shift + R-Click: Releases toxic spores around user applying Poison and Nausea. [DEU: 360 deg spin with arms outstretched].
+   - Shift + F (Viper's Paralysis): 5s purple-green aura. On contact, close-up camera cut on user's eyes before dashing behind frozen victim for a cross-slash toxic geyser.
+
+4. Terracotta Broadsword (Common)
+   - Shift + L-Click: Rips a falling-block boulder from ground and hurls forward. [DEU: Two-handed heave from -40 deg to -160 deg].
+   - Shift + R-Click: Slams ground, creating a jagged line of temporary dripstone spikes. [DEU: Jump-slam pose].
+   - Shift + F (Tectonic Coffin): 5s orbiting pebble aura. On contact, camera cuts between two colossal stone walls rising on either side of victim and crushing inward.
+
+5. Spark Saber (Common)
+   - Shift + L-Click: Fires fast electric bolt (ELECTRIC_SPARK) chaining to one nearby target. [DEU: Reverse-grip 180 deg thrust].
+   - Shift + R-Click: Drops localized lightning strike at cursor without fire. [DEU: Saber pointed straight up -180 deg].
+   - Shift + F (Thunderclap Flash): 5s static-arc aura. On contact, camera cuts to dark screen split by bright-yellow slash line as user teleports through victim in lightning.
+
+6. Brine Cutlass (Uncommon)
+   - Shift + L-Click: Fires pressurized water jet (BUBBLE_POP & SPLASH) pushing foes back. [DEU: Diagonal upward slash].
+   - Shift + R-Click: Summons crashing wave washing enemies sideways with Slowness. [DEU: 270 deg horizontal spin].
+   - Shift + F (Maelstrom Vortex): 5s swirling bubble aura. On contact, camera sinks inside a towering water cylinder trapping both fighters during a 5-hit spin combo.
+
+7. Bramble Blade (Uncommon)
+   - Shift + L-Click: Shoots thorny vines (HAPPY_VILLAGER & dark green DUST) rooting target 2s. [DEU: Left palm ground-slap].
+   - Shift + R-Click: Sprouts dome of temporary leaf blocks and cobwebs around enemy. [DEU: Two-handed vertical sword raise].
+   - Shift + F (Strangling Overgrowth): 5s petal-and-vine aura. On contact, camera pans up a giant thorny tree erupting beneath victim before blooming in spores.
+
+8. Sandstorm Scimitar (Uncommon)
+   - Shift + L-Click: Throws spinning dust devil (FALLING_DUST sand) blinding targets. [DEU: Single-leg spin slash].
+   - Shift + R-Click: Surrounds user in swirling sand sphere deflecting arrows. [DEU: Crossed X-guard arms].
+   - Shift + F (Pharaoh's Burial): 5s golden dust aura. On contact, bird's-eye camera watches a massive quicksand funnel swallow victim, followed by desert lightning.
+
+9. Echo Dagger (Uncommon)
+   - Shift + L-Click: Fires short-range Warden sonic boom (SONIC_BOOM). [DEU: Chest snap-back into open-arm thrust].
+   - Shift + R-Click: Emits sculk pulse ring applying Glowing through walls. [DEU: Kneeling dagger stab].
+   - Shift + F (Abyssal Resonance): 5s vibrating sculk aura. On contact, camera zooms in on user snapping fingers and unleashes a triple point-blank sonic boom.
+
+10. Cinder Katana (Uncommon)
+    - Shift + L-Click: Three rapid slashes leaving burning ash trails (SMOKE & FLAME). [DEU: Triple quick-draw flicks].
+    - Shift + R-Click: Vanishes in embers and reappears 8 blocks behind targeted player. [DEU: Iaijutsu sheath stance].
+    - Shift + F (Ashen Lotus): 5s floating-ember aura. On contact, 4-cut anime sequence: blade unsheathing close-up, three mid-air fire slashes forming a lotus, final sheath boom.
+
+11. Slime Maul (Uncommon)
+    - Shift + L-Click: Fires bouncing green slime orb ricocheting off walls twice before exploding. [DEU: Baseball-pitch windup].
+    - Shift + R-Click: Slams ground creating temporary slime-block trampoline zone. [DEU: Heavy two-handed overhead smash].
+    - Shift + F (Pinball Cataclysm): 5s bouncy-orb aura. On contact, camera tracks victim bouncing wildly between four floating slime walls before being spiked down.
+
+12. Quartz Edge (Uncommon)
+    - Shift + L-Click: Fires shield-piercing prism beam (END_ROD). [DEU: Two-handed fencing lunge].
+    - Shift + R-Click: Creates flashbang sphere (FLASH) giving Blindness 3s. [DEU: Blade held horizontally over eyes].
+    - Shift + F (Prismatic Refraction): 5s white-crystal aura. On contact, white flash, victim surrounded by floating mirror displays reflecting a laser simultaneously.
+
+--- RARE & EPIC (13-28) ---
+
+13. Crimson Bloodletter (Rare)
+    - Shift + L-Click: Dark red crescent slash (DUST) healing 50% of damage dealt. [DEU: Wide backhand sweep].
+    - Shift + R-Click: Impales nearby enemies with rising red tendrils draining health 3s. [DEU: Two-handed upward pull].
+    - Shift + F (Crimson Eclipse): 5s blood-mist aura. On contact, silhouette shot of user piercing victim with a giant blood lance and draining life into an orb.
+
+14. Voidwalker Blade (Rare)
+    - Shift + L-Click: Fires black orb (PORTAL & REVERSE_PORTAL) pulling enemies inward. [DEU: Left hand outstretched, sword back].
+    - Shift + R-Click: Opens rift beneath user and teleports to cursor in ender explosion. [DEU: Backward fall into ground].
+    - Shift + F (Dimensional Rift): 5s dark-rift aura. On contact, victim kicked into void portal, slashed from four mid-air portals, and dropped from sky.
+
+15. Tempest Greatsword (Rare)
+    - Shift + L-Click: Throws spinning electrified trident projectile. [DEU: Full-body hammer-throw spin].
+    - Shift + R-Click: Summons storm cloud (CAMPFIRE_COSY_SMOKE) raining lightning bolts 4s. [DEU: Floating arm-spread pose].
+    - Shift + F (Wrath of Raijin): 5s thundercloud aura. On contact, camera shows user riding a giant lightning bolt down from clouds onto paralyzed victim.
+
+16. Obsidian Juggernaut (Rare)
+    - Shift + L-Click: Sends seismic fissure (BLOCK obsidian) launching players. [DEU: Two-handed uppercut swing].
+    - Shift + R-Click: Encases user in temporary obsidian shell 3s exploding outward. [DEU: Fists slammed together].
+    - Shift + F (Worldbreaker Slam): 5s molten-obsidian aura. On contact, user grabs victim, leaps 20 blocks up, and pile-drives them into a regenerating crater.
+
+17. Solar Flare (Rare)
+    - Shift + L-Click: Fires miniature sun orb (FLAME & GLOW) exploding on contact. [DEU: Overhead torch-hurl].
+    - Shift + R-Click: Calls down fiery light pillar setting fire ring and launching enemies. [DEU: Crossed arms flinging open].
+    - Shift + F (Helios Corona): 5s solar aura. On contact, high sky-angle cut as user forms a miniature sun in one hand and drops it onto victim.
+
+18. Phantom Reaper (Rare)
+    - Shift + L-Click: Sends spectral skull (SOUL_FIRE_FLAME & SOUL) passing through walls. [DEU: Waist-level scythe reap].
+    - Shift + R-Click: Summons spinning ghost scythes around user. [DEU: Head-down shadowed spin].
+    - Shift + F (Soul Harvest): 5s wailing-soul aura. On contact, spectral reaper rig appears behind user and swings a colossal scythe across the camera.
+
+19. Ametrine Prism (Epic)
+    - Shift + L-Click: Fires rainbow laser (DUST_COLOR_TRANSITION) bouncing between 3 enemies. [DEU: Quick wrist-flick point].
+    - Shift + R-Click: Spawns floating amethyst crystals around target converging and shattering. [DEU: Left-hand finger snap].
+    - Shift + F (Kaleidoscope Shatter): 5s rainbow-crystal aura. On contact, victim trapped inside rotating amethyst geode collapsing inward and exploding.
+
+20. Graviton Hammer-Blade (Epic)
+    - Shift + L-Click: Fires purple gravity wave slamming airborne players down. [DEU: Heavy one-handed chop].
+    - Shift + R-Click: Reverses gravity in 10-block radius (END_ROD), floating enemies 3s. [DEU: Upside-down hover pose].
+    - Shift + F (Planetary Crush): 5s purple orbit aura. On contact, both players float 25 blocks up before user slams hammer-blade down at terminal velocity.
+
+21. Chrono Rapier (Epic)
+    - Shift + L-Click: Fires golden clockwork ring (WAX_ON) freezing target 2s. [DEU: Clock-hand arm sweep].
+    - Shift + R-Click: Rewinds user position and health back 4 seconds. [DEU: Reverse-keyframe playback].
+    - Shift + F (Timeless Judgement): 5s clock-gear aura. On contact, particles freeze mid-air in front of giant DisplayEntity clock face while user lands 12 thrusts.
+
+22. Necro-Scythe (Epic)
+    - Shift + L-Click: Fires green soul skulls (SCULK_SOUL) applying Wither. [DEU: Sweeping upward arc].
+    - Shift + R-Click: Raises 5 temporary armored zombie minions from SOUL_FIRE_FLAME circles. [DEU: Scythe butt ground-slam].
+    - Shift + F (Army of the Damned): 5s green necro-flame aura. On contact, skeletal hands hold victim while an undead phalanx charges through them.
+
+23. Cyber-Neon Katana (Epic)
+    - Shift + L-Click: Fires grid-like cyan/magenta laser slash. [DEU: 2-tick draw-and-sheath].
+    - Shift + R-Click: Dashes through up to 4 enemies in zigzag leaving wireframe lines. [DEU: 4 teleport slash poses].
+    - Shift + F (System Override): 5s glitching neon-grid aura. On contact, rapid camera cuts as user slices the arena into geometric wireframe fragments.
+
+24. Abyssal Anchor-Sword (Epic)
+    - Shift + L-Click: Launches dark-blue chain (SQUID_INK & BUBBLE) yanking target in. [DEU: Two-handed chain yank].
+    - Shift + R-Click: Floods area with deep-ocean particles, Mining Fatigue, and Darkness. [DEU: Overhead anchor swing].
+    - Shift + F (Trench Crushing Depth): 5s pressure aura. On contact, camera sinks into dark abyssal particles as giant spectral chains drag victim into implosion.
+
+25. Mycelial Sporesword (Epic)
+    - Shift + L-Click: Launches glowing mushrooms bursting into colorful spore clouds. [DEU: Golf-swing uppercut].
+    - Shift + R-Click: Spreads temporary mycelium and giant bouncing mushrooms. [DEU: Kneeling ground-touch].
+    - Shift + F (Fungal Bloom): 5s bioluminescent aura. On contact, colossal glowing mushrooms erupt around victim and detonate in rainbow spores.
+
+26. Mirage Sabre (Epic)
+    - Shift + L-Click: Fires three fan-shaped slash clones (middle deals true damage). [DEU: Triple-flick wrist motion].
+    - Shift + R-Click: Spawns 3 decoy clones running outward while user turns invisible 3s. [DEU: Multi-rig split pose].
+    - Shift + F (Thousand-Fold Reflection): 5s shimmering mirage aura. On contact, 12 DisplayEntity clones surround victim and rush inward simultaneously.
+
+27. Magnetar Claymore (Epic)
+    - Shift + L-Click: Fires magnetic pulse disarming enemy main hand 1.5s. [DEU: 720 deg chest-level blade spin].
+    - Shift + R-Click: Violently pulls metal-armored players inward, then repels them. [DEU: Wide-stance pull and thrust].
+    - Shift + F (Railgun Acceleration): 5s polarity aura. On contact, victim launched skyward through 5 magnetic rings as user fires through them like a railgun.
+
+28. Dragonbreath Glaive (Epic)
+    - Shift + L-Click: Breathes lingering cone of purple DRAGON_BREATH particles. [DEU: Behind-the-back twirl and thrust].
+    - Shift + R-Click: Leaps high with purple wing particles and slams down in dragon-fire ring. [DEU: DisplayEntity wings + dive slam].
+    - Shift + F (Ender Sovereign's Roar): 5s dragon-aura. On contact, user sprouts massive purple wings, flies high, and fires a colossal dragon breath beam down.
+
+--- MYTHIC, LEGENDARY & HEAVENLY (29-40) ---
+
+29. Supernova Greatsword (Mythic)
+    - Shift + L-Click: Fires star core pulling in arrows and items before detonating. [DEU: One-handed lance thrust].
+    - Shift + R-Click: Collapses glowing sphere (END_ROD & FLAME) into cratering shockwave. [DEU: Two-handed overhead raise].
+    - Shift + F (Birth of a Dying Star): 5s stellar-wind aura. On contact, camera orbits a miniature white-dwarf star between fighters before it collapses and craters arena.
+
+30. World-Eater Sawblade (Mythic)
+    - Shift + L-Click: Launches giant vertical spinning saw (CRIT & LAVA) carving regenerating trench. [DEU: Overhead roll release].
+    - Shift + R-Click: Summons three colossal spectral jaws clamping shut on target area. [DEU: Ground uppercut].
+    - Shift + F (Leviathan's Maw): 5s grinding-spark aura. On contact, low-angle ground camera watches a giant ring of spinning saw-teeth erupt and devour victim.
+
+31. Tsukuyomi Crescent (Mythic)
+    - Shift + L-Click: Fires flat crescent moon slash (SOUL_FIRE_FLAME & white DUST) 12 blocks wide. [DEU: Wide horizontal chest draw].
+    - Shift + R-Click: Darkens local sky and summons glowing moon raining silver beams. [DEU: Silhouetted blade-raise].
+    - Shift + F (Infinite Moonlit Realm): 5s silver-mist aura. On contact, black/white flash frame, colossal red DisplayEntity moon fills sky during slow-motion crescent slash.
+
+32. Ouroboros Twin-Blade (Mythic)
+    - Shift + L-Click: Fires spiraling fire and ice serpents weaving together and exploding. [DEU: Opposite-spinning dual blades].
+    - Shift + R-Click: Traps enemies inside massive rotating ring of fire and frost 6s. [DEU: Crossed blades splitting outward].
+    - Shift + F (Cycle of Eternal Ruin): 5s yin-yang aura. On contact, gigantic magma and glacier particle dragons coil around victim and collide in elemental detonation.
+
+33. Bifrost Bridge-Maker (Legendary)
+    - Shift + L-Click: Fires rainbow beam leaving temporary walkable stained-glass path. [DEU: Two-handed wrist-locked thrust].
+    - Shift + R-Click: Teleports user skyward and drops inside rainbow light pillar. [DEU: Skyward rocket pose].
+    - Shift + F (Asgardian Judgement Beam): 5s prismatic-halo aura. On contact, user ascends into clouds and summons an orbital rainbow bridge beam cratering terrain.
+
+34. Leviathan Tide-Bringer (Legendary)
+    - Shift + L-Click: Summons homing serpentine water dragon (DRIPPING_WATER & BUBBLE_COLUMN). [DEU: Figure-eight martial flourish].
+    - Shift + R-Click: Raises 15-block-tall tsunami wave sweeping across battlefield. [DEU: Upward ocean-lifting slash].
+    - Shift + F (Wrath of the Abyssal Sea): 5s raging-current aura. On contact, camera rides crest of a 30-block tidal wave crashing down while water serpent strikes.
+
+35. Judgement of the Seraph (Legendary)
+    - Shift + L-Click: Fires 6 homing golden feather-darts (WAX_ON & END_ROD). [DEU: Wing-spread arm sweep].
+    - Shift + R-Click: Spawns six light wings behind user and rains golden spears in 20-block radius. [DEU: 6-wing DisplayEntity ascension].
+    - Shift + F (Heaven's Final Decree): 5s six-winged golden aura. On contact, 5-cut sequence: golden eyes close-up, six wings unfurling, thousands of light spears raining down.
+
+36. Ragnarok Inferno (Legendary)
+    - Shift + L-Click: Tears open lava geyser beneath targeted player. [DEU: Foot-stomp uppercut].
+    - Shift + R-Click: Transforms 15-block radius into temporary magma/blackstone erupting plumes. [DEU: Hilt-deep earth stab].
+    - Shift + F (Surtur's Twilight): 5s apocalyptic-ash aura. On contact, ground splits into magma sea as a colossal flaming DisplayEntity sword descends from the clouds.
+
+37. Singularity Katana (Heavenly)
+    - Shift + L-Click: Leaves lingering black-and-white spatial tear (SQUID_INK & END_ROD) detonating 1s later. [DEU: Thumb-flick guard draw].
+    - Shift + R-Click: Creates black hole 5 blocks up pulling players, mobs, and blocks inward before imploding. [DEU: Slow-motion katana sheath].
+    - Shift + F (Event Horizon: Zero): 5s light-bending black aura. On contact, victim compressed inside pitch-black sphere; space shatters the exact tick katana clicks into scabbard.
+
+38. Apocalypse Horsemen Blade (Heavenly)
+    - Shift + L-Click: Cycles through 4 elemental slashes (Fire, Wither, Lightning, Frost). [DEU: Auto-switching combat stances].
+    - Shift + R-Click: Summons four spectral skeleton horses with particle riders charging in cardinal directions. [DEU: Cavalry-commander blade raise].
+    - Shift + F (Procession of the End): 5s four-color aura. On contact, rapid cuts between Conquest, War, Famine, and Death trampling victim before final execution blow.
+
+39. Celestial Orrery (Heavenly)
+    - Shift + L-Click: Launches ringed planet projectile orbiting user once before firing. [DEU: Circular hand-conduct + point].
+    - Shift + R-Click: Manifests rotating solar system overhead whose planets crash down like meteors. [DEU: Cross-legged mid-air meditation].
+    - Shift + F (Grand Planetary Alignment): 5s constellation aura. On contact, nine colossal DisplayEntity planets align in a straight line and slam one-by-one into victim.
+
+40. Genesis & Oblivion (Godly)
+    - Shift + L-Click: Fires dual-helix beam of white (END_ROD) and black (SQUID_INK) particles stripping potion effects. [DEU: Open-palm dual thrust around floating blade].
+    - Shift + R-Click: Suspends nearby players in mid-air while magic circles charge a totem-popping pillar of light and shadow. [DEU: Divine ascension stance with dual wings].
+    - Shift + F (Alpha & Omega: Creation's End): 5s black-and-white halo aura. On contact, 6s Ultimate Ninja Storm finale: magic circles lock sky/earth, black/white impact frames, colliding creation/annihilation beams crater and regenerate arena.
