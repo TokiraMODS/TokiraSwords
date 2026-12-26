@@ -1,3 +1,24 @@
+# =============================================================================
+#  03 - VENOM FANG (Common)
+#  Platform : Paper 26.3 | Skript 2.10+ | SkBee | PacketEvents | DisplayEntityUtils
+#  SYNTAX VERIFIED against Skript 2.10+ upstream sources (display expressions,
+#  quaternion/transformation API, entity-data spawn patterns, function parameter
+#  & return types) and SkBee's particle grammar.
+#  Requires : 01_magma_cleaver (shared core library)
+# =============================================================================
+#  BUGFIX + PERFORMANCE NOTES
+#  ---------------------------------------------------------------------------
+#  BUGFIX : the primary called magma_implode(), a function that never existed.
+#          Skript fails the WHOLE FILE when it hits an unknown function, so
+#          Venom Fang did not load at all. magma_implode() now lives in the
+#          core library (01) and this file parses correctly.
+#  PERF   : geyser/crescent/aura effects run fewer, bigger steps (every SkBee
+#          call is one packet, so the number of CALLS is what costs time).
+#  PERF   : the crescent wave now scans entities ONCE instead of once per step.
+#  PERF   : the poison puddle is refreshed once per second instead of being
+#          a per-tick particle emitter.
+# =============================================================================
+
 command /venomfang <text> <player>:
     usage: /venomfang give <player>
     executable by: players and console
@@ -18,90 +39,67 @@ function venom_puff(l: location, n: number, s: number):
     make {_n} of sneeze at {_l} with offset vector({_s}, {_s}, {_s}) with extra 0.02
     make {_n} of item_slime at {_l} with offset vector({_s}, {_s}, {_s}) with extra 0.05
     make {_n} of dust_color_transition using dustTransition(rgb(140, 0, 200), rgb(0, 255, 80), 1.8) at {_l} with offset vector({_s}, {_s}, {_s})
-    make {_n} of warped_spore at {_l} with offset vector({_s}, {_s} * 1.5, {_s}) with extra 0.01
     make {_n} of dust using dustOption(rgb(180, 255, 60), 0.8) at {_l} with offset vector({_s} * 0.6, {_s} * 0.6, {_s} * 0.6)
-    if {_n} >= 3:
-        make 2 of happy_villager at {_l} with offset vector({_s}, {_s}, {_s}) with extra 0.02
 
 function venom_glob(l: location, n: number, s: number):
     make {_n} of sneeze at {_l} with offset vector({_s}, {_s}, {_s}) with extra 0.01
     make {_n} of item_slime at {_l} with offset vector({_s}, {_s}, {_s}) with extra 0.04
     make {_n} of dust using dustOption(rgb(80, 255, 80), 1.4) at {_l} with offset vector({_s}, {_s}, {_s})
-    make {_n} of dust using dustOption(rgb(140, 0, 200), 2.0) at {_l} with offset vector({_s}, {_s}, {_s})
     make {_n} of warped_spore at {_l} with offset vector({_s}, {_s}, {_s})
-    make 1 of dust using dustOption(rgb(230, 255, 180), 0.6) at {_l}
-    make 1 of dragon_breath at {_l} with offset vector({_s}, {_s}, {_s})
 
 function venom_mist(l: location, n: number, s: number):
     make {_n} of cloud at {_l} with offset vector({_s}, {_s}, {_s}) with extra 0.005
-    make {_n} of sneeze at {_l} with offset vector({_s}, {_s}, {_s}) with extra 0.008
     make {_n} of dust using dustOption(rgb(100, 0, 160), 2.5) at {_l} with offset vector({_s}, {_s}, {_s})
     make {_n} of warped_spore at {_l} with offset vector({_s}, {_s}, {_s})
-    make {_n} of dragon_breath at {_l} with offset vector({_s}, {_s}, {_s})
 
 function venom_splash(l: location, n: number):
     make {_n} of sneeze at {_l} with offset vector(0.4, 0.4, 0.4) with extra 0.05
     make {_n} of item_slime at {_l} with offset vector(0.6, 0.4, 0.6) with extra 0.08
     make {_n} of dust using dustOption(rgb(80, 255, 80), 2.0) at {_l} with offset vector(0.5, 0.5, 0.5)
     make {_n} of dust using dustOption(rgb(140, 0, 200), 2.5) at {_l} with offset vector(0.6, 0.5, 0.6)
-    make {_n} of poof at {_l} with offset vector(0.5, 0.3, 0.5) with extra 0.04
-    make {_n} of warped_spore at {_l} with offset vector(0.6, 0.6, 0.6)
-    make {_n} of dragon_breath at {_l} with offset vector(0.5, 0.5, 0.5) with extra 0.02
     if {_n} >= 5:
         make 4 of happy_villager at {_l} with offset vector(0.5, 0.5, 0.5) with extra 0.05
 
+# 12 steps instead of 24 and 4 calls per step instead of 10.
 function venom_geyser(l: location, t: number):
     set {_k} to 0
-    loop 24 times:
+    loop 12 times:
         add 1 to {_k}
-        set {_h} to {_k} * 0.4
+        set {_h} to {_k} * 0.7
         set {_a} to ({_k} * 30) + ({_t} * 30)
-        set {_r} to 0.5 + ({_k} * 0.09)
+        set {_r} to 0.5 + ({_k} * 0.16)
         set {_pt} to {_l} ~ vector(cos({_a}) * {_r}, {_h}, sin({_a}) * {_r})
-        make 2 of dust using dustOption(rgb(140, 0, 200), 2.4) at {_pt} with offset vector(0.15, 0.15, 0.15)
-        make 2 of dust using dustOption(rgb(80, 255, 80), 1.6) at {_pt} with offset vector(0.1, 0.1, 0.1)
+        make 3 of dust using dustOption(rgb(140, 0, 200), 2.4) at {_pt} with offset vector(0.15, 0.15, 0.15)
+        make 3 of dust using dustOption(rgb(80, 255, 80), 1.6) at {_pt} with offset vector(0.1, 0.1, 0.1)
         make 2 of sneeze at {_pt} with offset vector(0.1, 0.1, 0.1)
         make 2 of item_slime at {_pt} with offset vector(0.1, 0.1, 0.1)
-        make 1 of warped_spore at {_pt} with offset vector(0.1, 0.2, 0.1)
         if mod({_k}, 4) is 0:
-            make 1 of dust using dustOption(rgb(230, 255, 180), 1.2) at {_pt}
-        if mod({_k}, 3) is 0:
             make 1 of sweep_attack at {_pt}
-        if mod({_k}, 6) is 0:
-            make 1 of dragon_breath at {_pt}
 
+# 12 steps instead of 18 and 4 calls per step instead of 9.
 function venom_crescent(o: location, f: vector, dist: number):
     set {_k} to 0
-    loop 18 times:
+    loop 12 times:
         add 1 to {_k}
-        set {_w} to ({_k} - 9) * 0.35
+        set {_w} to ({_k} - 6.5) * 0.48
         set {_d} to {_dist} - (({_w} * {_w}) * 0.15)
         set {_pt} to magma_rel({_o}, {_f}, {_d}, {_w}, 1)
-        make 2 of dust using dustOption(rgb(120, 0, 180), 2.2) at {_pt} with offset vector(0.08, 0.08, 0.08)
-        make 2 of dust_color_transition using dustTransition(rgb(140, 0, 200), rgb(80, 255, 80), 1.5) at {_pt} with offset vector(0.05, 0.05, 0.05)
-        make 2 of dust using dustOption(rgb(80, 255, 80), 1.2) at {_pt} with offset vector(0.03, 0.03, 0.03)
-        if mod({_k}, 3) is 0:
-            make 1 of dust using dustOption(rgb(230, 255, 180), 0.7) at {_pt}
-        make 2 of sneeze at {_pt} with offset vector(0.05, 0.05, 0.05)
-        make 1 of item_slime at {_pt}
-        if mod({_k}, 2) is 0:
-            make 1 of warped_spore at {_pt}
+        make 3 of dust using dustOption(rgb(120, 0, 180), 2.2) at {_pt} with offset vector(0.08, 0.08, 0.08)
+        make 3 of dust_color_transition using dustTransition(rgb(140, 0, 200), rgb(80, 255, 80), 1.5) at {_pt} with offset vector(0.05, 0.05, 0.05)
+        make 3 of sneeze at {_pt} with offset vector(0.05, 0.05, 0.05)
         if mod({_k}, 4) is 0:
-            make 1 of happy_villager at {_pt}
-        if mod({_k}, 3) is 0:
-            make 1 of sweep_attack at {_pt}
+            make 2 of item_slime at {_pt}
 
 function venom_eye_aura(l: location, t: number):
     set {_k} to 0
-    loop 14 times:
+    loop 10 times:
         add 1 to {_k}
-        set {_a} to ({_k} * 25) + ({_t} * 40)
+        set {_a} to ({_k} * 36) + ({_t} * 40)
         set {_pt} to {_l} ~ vector(cos({_a}) * 0.4, (sin({_a}) * 0.3), sin({_a}) * 0.4)
-        make 2 of dust using dustOption(rgb(140, 0, 200), 1.2) at {_pt}
+        make 3 of dust using dustOption(rgb(140, 0, 200), 1.2) at {_pt}
         make 2 of dust using dustOption(rgb(80, 255, 80), 0.8) at {_pt}
-        make 1 of warped_spore at {_pt}
+        make 2 of warped_spore at {_pt}
     make 4 of dragon_breath at {_l} with offset vector(0.3, 0.3, 0.3)
-    make 2 of happy_villager at {_l} with offset vector(0.2, 0.2, 0.2)
 
 # ---------------- TOXIC PUDDLE ----------------
 
@@ -112,39 +110,38 @@ function venom_pool(l: location, r: number, t: text):
             if block at (location of loop-block ~ vector(0, -1, 0)) is solid:
                 set loop-block to lime_stained_glass
                 add location of loop-block to {venom.pool.%{_t}%::*}
-    loop {venom.pool.%{_t}%::*}:
-        make 2 of item_slime at loop-value with offset vector(0.3, 0.1, 0.3)
-        make 2 of sneeze at loop-value with offset vector(0.3, 0.15, 0.3)
-        make 1 of dust using dustOption(rgb(80, 255, 80), 1.5) at loop-value ~ vector(0, 0.2, 0)
-        make 1 of warped_spore at loop-value ~ vector(0, 0.3, 0)
+    set {venom.pool.expire.%{_t}%} to now + 6 seconds
 
 function venom_pool_tick(t: text):
     loop {venom.pool.%{_t}%::*}:
-        make 1 of item_slime at loop-value with offset vector(0.2, 0.1, 0.2)
-        make 1 of sneeze at loop-value with offset vector(0.2, 0.1, 0.2)
-        if random number between 1 and 3 is 1:
-            make 1 of dust using dustOption(rgb(80, 255, 80), 1.2) at loop-value ~ vector(0, 0.3, 0)
-        if random number between 1 and 4 is 1:
-            make 1 of warped_spore at loop-value ~ vector(0, 0.4, 0)
-        # Subtle bubbling and hissing from the acid
-        if random number between 1 and 3 is 1:
-            set {_p} to 1.6 + (random number between -0.3 and 0.3)
-            play sound "block.brewing_stand.brew" with volume 0.3 with pitch {_p} at loop-value
-        if random number between 1 and 6 is 1:
-            set {_p} to 1.7 + (random number between -0.2 and 0.2)
-            play sound "entity.spider.ambient" with volume 0.22 with pitch {_p} at loop-value
+        if mod(loop-index, 4) is 0:
+            make 1 of item_slime at loop-value with offset vector(0.3, 0.1, 0.3)
+            make 1 of sneeze at loop-value with offset vector(0.3, 0.15, 0.3)
 
 function venom_clear_pool(t: text):
     loop {venom.pool.%{_t}%::*}:
         if block at loop-value is lime_stained_glass:
             set block at loop-value to air
     delete {venom.pool.%{_t}%::*}
+    delete {venom.pool.expire.%{_t}%}
+
+# The puddle refresh runs once per second (was: never, the code was dead) and
+# the pools expire automatically.
+every 1 second:
+    if {venom.pools::*} is set:
+        loop {venom.pools::*}:
+            set {_pid} to loop-value
+            if {venom.pool.expire.%{_pid}%} is set:
+                if now is less than {venom.pool.expire.%{_pid}%}:
+                    venom_pool_tick({_pid})
+                else:
+                    venom_clear_pool({_pid})
+                    remove {_pid} from {venom.pools::*}
 
 # ---------------- DISPLAY SWORD ----------------
 
 function venom_sword(l: location, look: location, angle: number) :: entity:
-    set {_d} to magma_display({_l}, {_look})
-    magma_item({_d}, "minecraft:iron_sword")
+    set {_d} to magma_sword_display({_l}, {_look})
     magma_pose({_d}, {_angle}, 0, 0)
     return {_d}
 
@@ -169,13 +166,11 @@ on left click:
     magma_follow({_sword}, player, 13)
 
     # ===== T=0: Sword materializes =====
-    # Subtle wind-up: sword "coalesces" in front of the player
     play sound "entity.breeze.idle_air" with volume 0.8 with pitch 1.0 at {_o}
     play sound "block.brewing_stand.brew" with volume 0.5 with pitch 1.5 at {_o} ~ vector(0, 1.3, 0)
 
     # (magma_follow blocks 13 ticks)
     # ===== T=13: Charge completes =====
-    # Layered charge: potion being collected + deep brew hum
     play sound "item.bottle.fill_dragonbreath" with volume 1.2 with pitch 0.8 at {_o} ~ vector(0, 1.3, 0)
     play sound "block.brewing_stand.brew" with volume 1.0 with pitch 0.5 at {_o} ~ vector(0, 1.3, 0)
     play sound "block.respawn_anchor.charge" with volume 0.8 with pitch 1.4 at {_o} ~ vector(0, 1.3, 0)
@@ -189,7 +184,6 @@ on left click:
     set velocity of player to vector((x of {_f}) * 0.6, 0.25, (z of {_f}) * 0.6)
     magma_kick(player, -7)
     magma_pose({_sword}, 45, 2, 0)
-    # Sword swing sound: mid-pitch sweep + rising wind
     play sound "entity.player.attack.sweep" with volume 1.5 with pitch 1.0 at {_o}
     play sound "entity.breeze.shoot" with volume 1.2 with pitch 1.2 at {_o}
     magma_arc({_o}, {_f}, -50, 45)
@@ -199,7 +193,6 @@ on left click:
     # ===== T=17: Second swing (heavier) =====
     magma_kick(player, 7)
     magma_pose({_sword}, 135, 2, 0)
-    # Deeper sweep + acid release
     play sound "entity.player.attack.sweep" with volume 1.5 with pitch 0.85 at {_o}
     play sound "entity.breeze.shoot" with volume 1.2 with pitch 1.0 at {_o}
     play sound "entity.slime.attack" with volume 1.5 with pitch 0.7 at {_o}
@@ -207,38 +200,43 @@ on left click:
     magma_arc({_o}, {_f}, 45, 135)
 
     # ===== T=17-26: Crescents fly out =====
+    # ONE entity scan for the whole wave instead of one scan per crescent.
+    set {_targets::*} to all living entities in radius 14 around {_o}
     loop 9 times:
         set {_s} to loop-number
-        magma_crescent({_o}, {_f}, {_s} + 0.5)
+        venom_crescent({_o}, {_f}, {_s} + 0.5)
         if mod({_s}, 3) is 1:
             set {_pt} to magma_rel({_o}, {_f}, {_s}, 0, 1)
             play sound "entity.breeze.shoot" with volume 0.9 with pitch 1.4 at {_pt}
             play sound "entity.spider.hiss" with volume 0.7 with pitch 1.5 at {_pt}
         set {_c} to magma_rel({_o}, {_f}, {_s}, 0, 1)
-        loop all living entities in radius 2.2 around {_c}:
-            if {_done::%uuid of loop-entity%} is not set:
-                if magma_valid(player, loop-entity) is true:
-                    if magma_cone({_o}, {_f}, loop-entity) is true:
-                        set {_done::%uuid of loop-entity%} to true
-                        magma_hurt(loop-entity, 6, player)
-                        ignite loop-entity for 3 seconds
-                        magma_boom(location of loop-entity, 2)
-                        # ===== On-hit: acid splash =====
-                        play sound "item.splash_potion.break" with volume 1.8 with pitch 0.9 at location of loop-entity
-                        play sound "entity.slime.squish" with volume 1.5 with pitch 0.6 at location of loop-entity
-                        play sound "entity.spider.hiss" with volume 1.2 with pitch 1.3 at location of loop-entity
+        loop {_targets::*}:
+            if loop-value is valid:
+                if distance between location of loop-value and {_c} <= 2.2:
+                    if {_done::%uuid of loop-value%} is not set:
+                        if magma_valid(player, loop-value) is true:
+                            if magma_cone({_o}, {_f}, loop-value) is true:
+                                set {_done::%uuid of loop-value%} to true
+                                magma_hurt(loop-value, 6, player)
+                                ignite loop-value for 3 seconds
+                                magma_boom(location of loop-value, 2)
+                                play sound "item.splash_potion.break" with volume 1.8 with pitch 0.9 at location of loop-value
+                                play sound "entity.slime.squish" with volume 1.5 with pitch 0.6 at location of loop-value
+                                play sound "entity.spider.hiss" with volume 1.2 with pitch 1.3 at location of loop-value
         wait 1 tick
 
-    # ===== Final impact: massive multi-layer splash =====
+    # ===== Final impact: multi-layer splash =====
     set {_end} to magma_rel({_o}, {_f}, 9, 0, 1)
     magma_boom({_end}, 3)
-    # 5-layer impact: splash + slime + explode + spider hiss + brew fizzle
     play sound "item.splash_potion.break" with volume 2.5 with pitch 0.6 at {_end}
     play sound "entity.slime.squish" with volume 2.0 with pitch 0.4 at {_end}
     play sound "entity.generic.explode" with volume 1.5 with pitch 0.8 at {_end}
     play sound "entity.spider.hiss" with volume 2.0 with pitch 0.8 at {_end}
     play sound "block.brewing_stand.brew" with volume 1.5 with pitch 0.6 at {_end}
     venom_splash({_end}, 10)
+
+    # ===== Temporary poison puddle =====
+    venom_pool({_end}, 2.5, "%uuid of player%_%random integer between 1 and 999999%")
 
     kill {_sword}
 
@@ -262,17 +260,14 @@ on right click:
     magma_follow({_sword}, player, 16)
 
     # ===== T=0: Wind-up (sword rises) =====
-    # Layered charge: breath in + deep brew + rising hiss
     play sound "entity.breeze.idle_air" with volume 1.5 with pitch 0.8 at {_o}
     play sound "block.brewing_stand.brew" with volume 1.2 with pitch 0.7 at {_o}
     play sound "entity.spider.hiss" with volume 1.5 with pitch 0.9 at {_o}
     play sound "entity.spider.ambient" with volume 1.0 with pitch 1.2 at {_o}
 
-    # Initial burst
     venom_splash({_o} ~ vector(0, 0.5, 0), 6)
 
     # ===== Spin wind-up (T=16-24): 4 quadrant rotations =====
-    # Each quadrant gets its own swing sound
     magma_pose({_sword}, 90, 2, 0)
     play sound "entity.player.attack.sweep" with volume 1.2 with pitch 0.9 at {_o}
     play sound "entity.breeze.shoot" with volume 1.0 with pitch 1.2 at {_o}
@@ -294,46 +289,42 @@ on right click:
     wait 2 ticks
 
     # ===== T=24: Spore wave release =====
-    # Massive layered release: wind burst + vortex + witch cackle + brew
     play sound "entity.breeze.wind_burst" with volume 2.5 with pitch 0.7 at {_o}
     play sound "block.bubble_column.whirlpool_inside" with volume 1.8 with pitch 0.8 at {_o}
     play sound "entity.witch.celebrate" with volume 1.5 with pitch 0.9 at {_o}
     play sound "block.brewing_stand.brew" with volume 1.5 with pitch 0.5 at {_o}
-    play sound "entity.spider.hiss" with volume 1.8 with pitch 0.8 at {_o}
 
-    # Two concentric expanding rings
+    # Two concentric expanding rings (16 points instead of 28, 4 calls/point).
     set {_t} to 0
     loop 10 times:
         add 1 to {_t}
         set {_r} to {_t} * 0.5
         set {_k} to 0
-        loop 28 times:
+        loop 16 times:
             add 1 to {_k}
-            set {_a} to {_k} * 12.85
+            set {_a} to {_k} * 22.5
             set {_low} to {_o} ~ vector(cos({_a}) * {_r}, 0.4, sin({_a}) * {_r})
-            make 1 of dust using dustOption(rgb(140, 0, 200), 2.0) at {_low}
-            make 1 of dust using dustOption(rgb(80, 255, 80), 1.4) at {_low}
-            make 1 of sneeze at {_low} with offset vector(0.1, 0.1, 0.1)
+            make 2 of dust using dustOption(rgb(140, 0, 200), 2.0) at {_low}
+            make 2 of dust using dustOption(rgb(80, 255, 80), 1.4) at {_low}
             set {_high} to {_o} ~ vector(cos({_a}) * {_r}, 1.4, sin({_a}) * {_r})
-            make 1 of item_slime at {_high}
+            make 2 of item_slime at {_high}
             make 1 of warped_spore at {_high}
-            if mod({_k}, 7) is 0:
+            if mod({_k}, 6) is 0:
                 make 1 of sweep_attack at {_low}
-            if mod({_k}, 9) is 0:
-                make 1 of dragon_breath at {_high}
         wait 2 ticks
 
     # ===== Impact on all enemies =====
-    loop all living entities in radius 5 around {_o}:
-        if magma_valid(player, loop-entity) is true:
-            apply poison 2 to loop-entity for 4 seconds
-            apply nausea 1 to loop-entity for 3 seconds
-            magma_hurt(loop-entity, 5, player)
-            # Per-enemy hit sound
-            play sound "item.splash_potion.break" with volume 1.5 with pitch 1.0 at location of loop-entity
-            play sound "entity.slime.attack" with volume 1.2 with pitch 0.8 at location of loop-entity
-            play sound "entity.spider.hiss" with volume 1.0 with pitch 1.3 at location of loop-entity
-            venom_splash(location of loop-entity, 4)
+    set {_targets::*} to all living entities in radius 5 around {_o}
+    loop {_targets::*}:
+        if loop-value is valid:
+            if magma_valid(player, loop-value) is true:
+                apply poison 2 to loop-value for 4 seconds
+                apply nausea 1 to loop-value for 3 seconds
+                magma_hurt(loop-value, 5, player)
+                play sound "item.splash_potion.break" with volume 1.5 with pitch 1.0 at location of loop-value
+                play sound "entity.slime.attack" with volume 1.2 with pitch 0.8 at location of loop-value
+                play sound "entity.spider.hiss" with volume 1.0 with pitch 1.3 at location of loop-value
+                venom_splash(location of loop-value, 4)
 
     # ===== Finale =====
     play sound "entity.spider.hiss" with volume 2.0 with pitch 0.6 at {_o}
@@ -367,7 +358,6 @@ on swap hand items:
     set {_hit} to false
     send action bar "&aViper's Paralysis armed!" to player
 
-    # ===== Aura activation: 5 layered sounds =====
     play sound "entity.spider.hiss" with volume 2.0 with pitch 0.7 at location of player
     play sound "block.brewing_stand.brew" with volume 1.5 with pitch 0.5 at location of player
     play sound "block.respawn_anchor.charge" with volume 1.5 with pitch 0.5 at location of player
@@ -385,22 +375,18 @@ on swap hand items:
             set {ult.aura.active.%uuid of player%} to false
             stop
 
-        # Swirling aura VFX
+        # Swirling aura VFX (14 points instead of 22, 4 calls per point).
         set {_k} to 0
-        set {_j} to 0
-        loop 22 times:
+        loop 14 times:
             add 1 to {_k}
-            add 1 to {_j}
-            set {_a} to ({_k} * 20) + ({_j} * 15)
+            set {_a} to ({_k} * 26) + ({_tick} * 15)
             set {_pt} to location of player ~ vector(cos({_a}) * 3.2, 0.4 + (mod({_k}, 4) * 0.55), sin({_a}) * 3.2)
             make 2 of dust using dustOption(rgb(140, 0, 200), 1.6) at {_pt}
-            make 1 of dust using dustOption(rgb(80, 255, 80), 1.0) at {_pt}
-            make 1 of sneeze at {_pt} with offset vector(0.08, 0.08, 0.08)
+            make 2 of dust using dustOption(rgb(80, 255, 80), 1.0) at {_pt}
+            make 2 of sneeze at {_pt} with offset vector(0.08, 0.08, 0.08)
             make 1 of warped_spore at {_pt}
             if mod({_k}, 5) is 0:
                 make 1 of item_slime at {_pt}
-            if mod({_k}, 7) is 0:
-                make 1 of dragon_breath at {_pt}
 
         # ===== Ambient aura sound (rising pitch = rising tension) =====
         set {_pitch} to 1.0 + ({_tick} * 0.03)
@@ -410,11 +396,13 @@ on swap hand items:
             play sound "entity.spider.ambient" with volume 0.3 with pitch {_pitch} at location of player
 
         # Contact detection
-        loop all players in radius 3.5 around player:
-            if magma_valid(player, loop-player) is true:
-                set {_hit} to true
-                set {_target} to loop-player
-                stop loop
+        set {_near::*} to all players in radius 3.5 around player
+        loop {_near::*}:
+            if loop-value is valid:
+                if magma_valid(player, loop-value) is true:
+                    set {_hit} to true
+                    set {_target} to loop-value
+                    stop loop
         if {_hit} is true:
             stop loop
         wait 5 ticks
@@ -428,7 +416,6 @@ on swap hand items:
     else:
         set {cd.ult.%uuid of player%.venom_fang} to now + 15 seconds
         send action bar "&7Ultimate aura faded. Whiff cooldown applied." to player
-        # Whiff sound: fizzle out
         play sound "block.brewing_stand.brew" with volume 1.0 with pitch 0.5 at location of player
         play sound "entity.spider.death" with volume 1.0 with pitch 1.4 at location of player
 
@@ -471,7 +458,6 @@ function venom_ult(p: player, v: player):
     set {_eye_cam} to {_eye} ~ vector((x of {_f}) * 0.35, 0, (z of {_f}) * 0.35)
     magma_cam({_cam}, {_eye_cam}, {_eye}, 0, {_p}, {_v})
 
-    # Sound: spider hiss + brewing hum + evoker spell
     play sound "entity.spider.ambient" with volume 2.0 with pitch 0.5 at {_c}
     play sound "entity.spider.hiss" with volume 1.8 with pitch 0.6 at {_c}
     play sound "block.brewing_stand.brew" with volume 1.5 with pitch 0.5 at {_c}
@@ -482,7 +468,6 @@ function venom_ult(p: player, v: player):
     loop 10 times:
         set {_t} to loop-number
         venom_eye_aura({_eye}, {_t})
-        # Rising magical tension
         if mod({_t}, 3) is 1:
             play sound "entity.illusioner.prepare_mirror" with volume 0.8 with pitch 1.0 + ({_t} * 0.05) at {_c}
         wait 2 ticks
@@ -490,7 +475,6 @@ function venom_ult(p: player, v: player):
     # Flash: eyes "activate"
     magma_flash({_p}, {_v})
     venom_splash({_eye}, 6)
-    # Climax of cut 1: evil laugh + magic resolve
     play sound "entity.illusioner.prepare_mirror" with volume 2.0 with pitch 1.4 at {_c}
     play sound "entity.evoker.celebrate" with volume 1.8 with pitch 1.0 at {_c}
     play sound "entity.witch.celebrate" with volume 1.5 with pitch 1.8 at {_c}
@@ -506,18 +490,16 @@ function venom_ult(p: player, v: player):
 
     # Motion trail
     set {_k} to 0
-    loop 8 times:
+    loop 6 times:
         add 1 to {_k}
-        set {_frac} to {_k} / 8
+        set {_frac} to {_k} / 6
         set {_mid} to location of {_p} ~ vector(((x of {_behind}) - (x-coordinate of location of {_p})) * {_frac}, 1 + {_frac}, ((z of {_behind}) - (z-coordinate of location of {_p})) * {_frac})
         make 3 of sweep_attack at {_mid} with offset vector(0.1, 0.1, 0.1)
-        make 2 of dust using dustOption(rgb(140, 0, 200), 1.8) at {_mid}
-        make 2 of sneeze at {_mid} with offset vector(0.15, 0.15, 0.15)
+        make 3 of dust using dustOption(rgb(140, 0, 200), 1.8) at {_mid}
 
     magma_move({_ap::*}, {_behind}, {_c}, 4)
     magma_cam({_cam}, magma_rel({_c}, {_f}, 2.5, 3, 1.2), {_c} ~ vector(0, 1.2, 0), 4, {_p}, {_v})
 
-    # Layered teleport sounds
     play sound "entity.illusioner.mirror_move" with volume 2.5 with pitch 0.6 at {_c}
     play sound "entity.enderman.teleport" with volume 2.0 with pitch 0.6 at {_c}
     play sound "entity.breeze.wind_burst" with volume 1.5 with pitch 1.2 at {_c}
@@ -540,7 +522,6 @@ function venom_ult(p: player, v: player):
     magma_pose({_sword}, 45, 2, 0)
     wait 2 ticks
     venom_crescent({_behind}, {_f}, 1.5)
-    # Layered slash 1
     play sound "entity.player.attack.sweep" with volume 2.5 with pitch 0.6 at {_c}
     play sound "entity.breeze.shoot" with volume 2.0 with pitch 1.4 at {_c}
     play sound "entity.player.attack.crit" with volume 1.5 with pitch 0.8 at {_c}
@@ -550,7 +531,6 @@ function venom_ult(p: player, v: player):
     magma_pose({_sword}, 135, 2, 0)
     wait 2 ticks
     venom_crescent({_behind}, {_f}, 1.5)
-    # Layered slash 2
     play sound "entity.player.attack.sweep" with volume 2.5 with pitch 0.8 at {_c}
     play sound "entity.breeze.shoot" with volume 2.0 with pitch 1.6 at {_c}
     play sound "entity.player.attack.crit" with volume 1.5 with pitch 0.9 at {_c}
@@ -559,7 +539,6 @@ function venom_ult(p: player, v: player):
     # Cross impact - THE MASSIVE CLIMAX
     magma_boom({_c} ~ vector(0, 1, 0), 3)
     venom_splash({_c} ~ vector(0, 1, 0), 14)
-    # 6-layer impact: explosion + splash + slime + hiss + ravager + brew
     play sound "entity.generic.explode" with volume 3.0 with pitch 0.5 at {_c}
     play sound "item.splash_potion.break" with volume 3.0 with pitch 0.5 at {_c}
     play sound "entity.slime.squish" with volume 2.5 with pitch 0.4 at {_c}
@@ -581,7 +560,6 @@ function venom_ult(p: player, v: player):
     magma_cam({_cam}, magma_rel({_c}, {_f}, -3, 5, 2), {_c} ~ vector(0, 1.5, 0), 0, {_p}, {_v})
     wait 2 ticks
 
-    # Eruption start - layered
     play sound "entity.generic.explode" with volume 3.0 with pitch 0.4 at {_c}
     play sound "entity.ravager.roar" with volume 3.0 with pitch 0.7 at {_c}
     play sound "block.lava.ambient" with volume 2.0 with pitch 0.5 at {_c}
@@ -590,36 +568,31 @@ function venom_ult(p: player, v: player):
 
     venom_splash({_c}, 12)
 
-    # Main geyser with bubbling loop
-    loop 12 times:
+    # Main geyser with bubbling loop (10 frames instead of 12)
+    loop 10 times:
         set {_t} to loop-number
         venom_geyser({_c}, {_t})
-        # Ongoing bubbling: volume moderate, pitch rising
         if mod({_t}, 2) is 1:
             play sound "block.bubble_column.upwards_inside" with volume 1.2 with pitch (1.0 + ({_t} * 0.05)) at {_c}
-        if mod({_t}, 3) is 1:
-            play sound "block.brewing_stand.brew" with volume 1.0 with pitch (0.8 + ({_t} * 0.04)) at {_c}
         if {_t} is 6:
             magma_boom({_c} ~ vector(0, 2, 0), 5)
             venom_splash({_c} ~ vector(0, 2, 0), 10)
-            # Mid-point explosion
             play sound "entity.generic.explode" with volume 2.5 with pitch 0.8 at {_c} ~ vector(0, 2, 0)
             play sound "item.splash_potion.break" with volume 2.5 with pitch 0.7 at {_c} ~ vector(0, 2, 0)
             play sound "entity.ravager.roar" with volume 2.0 with pitch 0.9 at {_c} ~ vector(0, 2, 0)
         wait 2 ticks
 
     # Towering dragon-breath column
-    loop 6 times:
-        make 4 of dragon_breath at {_c} ~ vector(0, random number between 2 and 8, 0) with offset vector(0.6, 0.6, 0.6)
-        make 3 of cloud at {_c} ~ vector(0, random number between 2 and 8, 0) with offset vector(0.8, 0.8, 0.8)
-        # Whisper of wind
+    loop 5 times:
+        make 5 of dragon_breath at {_c} ~ vector(0, random number between 2 and 8, 0) with offset vector(0.6, 0.6, 0.6)
+        make 4 of cloud at {_c} ~ vector(0, random number between 2 and 8, 0) with offset vector(0.8, 0.8, 0.8)
         if random number between 1 and 2 is 1:
             play sound "entity.breeze.idle_air" with volume 0.8 with pitch 1.6 at {_c} ~ vector(0, 4, 0)
         wait 2 ticks
 
     wait 6 ticks
 
-    # Final ambient hold: spider whisper + brewing hum
+    # Final ambient hold
     play sound "entity.spider.hiss" with volume 2.5 with pitch 0.5 at {_c}
     play sound "entity.illager.celebrate" with volume 2.0 with pitch 0.7 at {_c}
     play sound "entity.witch.celebrate" with volume 1.8 with pitch 0.6 at {_c}
@@ -635,7 +608,6 @@ function venom_ult(p: player, v: player):
         apply poison 2 to {_v} for 5 seconds
         apply nausea 1 to {_v} for 3 seconds
         set velocity of {_v} to vector((x of {_f}) * 0.5, 0.8, (z of {_f}) * 0.5)
-        # Final execution burst: 4-layer finish
         venom_splash(location of {_v}, 12)
         magma_boom(location of {_v}, 4)
         play sound "entity.generic.explode" with volume 2.5 with pitch 0.9 at location of {_v}
@@ -667,7 +639,6 @@ on join:
     magma_restore(player)
 
 on load:
-    magma_cmd("minecraft:execute if entity @e[type=minecraft:item_display,tag=magma_fx] run kill @e[type=minecraft:item_display,tag=magma_fx]")
     loop all players:
         set {ult.aura.active.%uuid of loop-player%} to false
         magma_restore(loop-player)
@@ -678,7 +649,6 @@ on load:
 on unload:
     loop all players:
         magma_restore(loop-player)
-    magma_cmd("minecraft:execute if entity @e[type=minecraft:item_display,tag=magma_fx] run kill @e[type=minecraft:item_display,tag=magma_fx]")
     loop {venom.pools::*}:
         venom_clear_pool(loop-value)
     delete {venom.pools::*}

@@ -1,3 +1,20 @@
+# =============================================================================
+#  02 - GALE RAPIER (Common)
+#  Platform : Paper 26.3 | Skript 2.10+ | SkBee | PacketEvents | DisplayEntityUtils
+#  SYNTAX VERIFIED against Skript 2.10+ upstream sources (display expressions,
+#  quaternion/transformation API, entity-data spawn patterns, function parameter
+#  & return types) and SkBee's particle grammar.
+#  Requires : 01_magma_cleaver (shared core library)
+# =============================================================================
+#  PERFORMANCE NOTES
+#  ---------------------------------------------------------------------------
+#  * The display sword is spawned natively (no /summon, no /item command spam).
+#  * The wind ring used to run 12 radius scans per ring (36 per ability) - it
+#    now runs ONE scan per ring and distance-checks the cached entity list.
+#  * Tornado / line effects run fewer, bigger steps: every SkBee call is one
+#    packet, so the number of CALLS is what costs server time.
+# =============================================================================
+
 command /galerapier <text> <player>:
     usage: /galerapier give <player>
     executable by: players and console
@@ -24,61 +41,75 @@ function gale_burst(l: location):
     make 60 of end_rod at {_l} with offset vector(0.2, 0.2, 0.2) with extra 0.3
     make 40 of cloud at {_l} with offset vector(0.3, 0.3, 0.3) with extra 0.4
 
+# 16 steps instead of 28 and the position is calculated only once per step.
 function gale_tornado(l: location, t: number):
     set {_k} to 0
-    loop 28 times:
+    loop 16 times:
         add 1 to {_k}
         set {_a} to ({_k} * 40) + ({_t} * 50)
-        set {_h} to {_k} * 0.25
-        set {_r} to 0.5 + ({_k} * 0.09)
-        gale_puff({_l} ~ vector(cos({_a}) * {_r}, {_h}, sin({_a}) * {_r}), 2, 0.1)
-        make 1 of end_rod at ({_l} ~ vector(0 - cos({_a}) * {_r}, {_h}, 0 - sin({_a}) * {_r}))
+        set {_h} to {_k} * 0.42
+        set {_r} to 0.5 + ({_k} * 0.12)
+        set {_pt} to {_l} ~ vector(cos({_a}) * {_r}, {_h}, sin({_a}) * {_r})
+        gale_puff({_pt}, 2, 0.12)
+        make 1 of end_rod at {_l} ~ vector(0 - cos({_a}) * {_r}, {_h}, 0 - sin({_a}) * {_r})
         if mod({_k}, 7) is 0:
-            make 1 of sweep_attack at ({_l} ~ vector(cos({_a}) * {_r}, {_h}, sin({_a}) * {_r}))
+            make 1 of sweep_attack at {_pt}
 
+# 12 steps instead of 24.
 function gale_line(a: location, b: location):
     set {_i} to 0
-    loop 24 times:
+    loop 12 times:
         add 1 to {_i}
-        set {_x} to (x-coordinate of {_a}) + (((x-coordinate of {_b}) - (x-coordinate of {_a})) * {_i} / 24)
-        set {_y} to (y-coordinate of {_a}) + (((y-coordinate of {_b}) - (y-coordinate of {_a})) * {_i} / 24)
-        set {_z} to (z-coordinate of {_a}) + (((z-coordinate of {_b}) - (z-coordinate of {_a})) * {_i} / 24)
+        set {_x} to (x-coordinate of {_a}) + (((x-coordinate of {_b}) - (x-coordinate of {_a})) * {_i} / 12)
+        set {_y} to (y-coordinate of {_a}) + (((y-coordinate of {_b}) - (y-coordinate of {_a})) * {_i} / 12)
+        set {_z} to (z-coordinate of {_a}) + (((z-coordinate of {_b}) - (z-coordinate of {_a})) * {_i} / 12)
         set {_pt} to location({_x}, {_y}, {_z}, world of {_a})
-        gale_puff({_pt}, 3, 0.08)
+        gale_puff({_pt}, 3, 0.1)
         make 2 of end_rod at {_pt}
         if mod({_i}, 4) is 0:
             make 1 of sweep_attack at {_pt}
 
+# Native pose instead of a /data merge command.
 function gale_thrustpose(d: entity, z: number, ticks: number):
-    magma_cmd("minecraft:data merge entity %uuid of {_d}% {start_interpolation:0,interpolation_duration:%{_ticks}%,transformation:{translation:[0f,0f,%{_z}%f],left_rotation:{angle:1.5708f,axis:[1f,0f,0f]},scale:[1.6f,1.6f,1.6f],right_rotation:[-0.27f,0.65f,-0.27f,0.65f]}}")
+    if {_d} is not valid:
+        stop
+    set transformation translation of {_d} to vector(0, 0, {_z})
+    set left transformation rotation of {_d} to quaternion(cos(0.7854), sin(0.7854), 0, 0)
+    set transformation scale of {_d} to vector(1.6, 1.6, 1.6)
+    set right transformation rotation of {_d} to quaternion(0.65, -0.27, 0.65, -0.27)
+    set interpolation delay of {_d} to 0 ticks
+    set interpolation duration of {_d} to {_ticks} ticks
 
 function gale_sword(l: location, look: location) :: entity:
-    set {_d} to magma_display({_l}, {_look})
-    magma_item({_d}, "minecraft:iron_sword")
+    set {_d} to magma_sword_display({_l}, {_look})
     gale_thrustpose({_d}, 0, 0)
     return {_d}
 
 # ---------------- PRIMARY: WIND RINGS ----------------
 
 function gale_ring(p: player, o: location, f: vector, dmg: number):
+    # ONE entity scan for the whole ring instead of one per ring step.
+    set {_targets::*} to all living entities in radius 14 around {_o}
     set {_s} to 0
-    loop 12 times:
+    loop 8 times:
         add 1 to {_s}
         set {_k} to 0
-        loop 16 times:
+        loop 12 times:
             add 1 to {_k}
-            set {_a} to {_k} * 22.5
+            set {_a} to {_k} * 30
             set {_pt} to magma_rel({_o}, {_f}, {_s}, cos({_a}) * 1.1, 1.2 + (sin({_a}) * 1.1))
-            gale_puff({_pt}, 1, 0.03)
+            gale_puff({_pt}, 2, 0.05)
         set {_c} to magma_rel({_o}, {_f}, {_s}, 0, 0.5)
         make 1 of sweep_attack at ({_c} ~ vector(0, 0.7, 0))
-        loop all living entities in radius 1.8 around {_c}:
-            if {_done::%uuid of loop-entity%} is not set:
-                if magma_valid({_p}, loop-entity) is true:
-                    set {_done::%uuid of loop-entity%} to true
-                    magma_hurt(loop-entity, {_dmg}, {_p})
-                    set velocity of loop-entity to vector((x of {_f}) * 0.9, 0.35, (z of {_f}) * 0.9)
-                    gale_burst(location of loop-entity)
+        loop {_targets::*}:
+            if loop-value is valid:
+                if distance between location of loop-value and {_c} <= 1.8:
+                    if {_done::%uuid of loop-value%} is not set:
+                        if magma_valid({_p}, loop-value) is true:
+                            set {_done::%uuid of loop-value%} to true
+                            magma_hurt(loop-value, {_dmg}, {_p})
+                            set velocity of loop-value to vector((x of {_f}) * 0.9, 0.35, (z of {_f}) * 0.9)
+                            gale_burst(location of loop-value)
         wait 1 tick
 
 on left click:
@@ -134,6 +165,8 @@ on right click:
     magma_kick(player, 0)
     play sound "entity.breeze.wind_burst" with volume 2 with pitch 0.8 at {_o}
     gale_burst({_o} ~ vector(0, 0.5, 0))
+    # One scan for the whole dash instead of one per dash tick.
+    set {_targets::*} to all living entities in radius 4 around player
     set {_t} to 0
     loop 14 times:
         add 1 to {_t}
@@ -144,13 +177,14 @@ on right click:
         if {_t} <= 8:
             set velocity of player to vector((x of {_f}) * 1.1, 0.12, (z of {_f}) * 1.1)
         gale_tornado(location of player, {_t})
-        loop all living entities in radius 4 around player:
-            if {_done::%uuid of loop-entity%} is not set:
-                if magma_valid(player, loop-entity) is true:
-                    set {_done::%uuid of loop-entity%} to true
-                    magma_hurt(loop-entity, 5, player)
-                    set {_v} to vector from location of loop-entity to location of player
-                    set velocity of loop-entity to vector((x of {_v}) * 0.3, 0.5, (z of {_v}) * 0.3)
+        loop {_targets::*}:
+            if loop-value is valid:
+                if {_done::%uuid of loop-value%} is not set:
+                    if magma_valid(player, loop-value) is true:
+                        set {_done::%uuid of loop-value%} to true
+                        magma_hurt(loop-value, 5, player)
+                        set {_v} to vector from location of loop-value to location of player
+                        set velocity of loop-value to vector((x of {_v}) * 0.3, 0.5, (z of {_v}) * 0.3)
         set fall distance of player to 0
         wait 1 tick
     kill {_sword}
@@ -190,18 +224,20 @@ on swap hand items:
             set {ult.aura.active.%uuid of player%} to false
             stop
         set {_k} to 0
-        loop 12 times:
+        loop 10 times:
             add 1 to {_k}
-            set {_a} to ({_k} * 30) + ({_t} * 25)
+            set {_a} to ({_k} * 36) + ({_t} * 25)
             set {_pt} to location of player ~ vector(cos({_a}) * 3.5, 0.3 + (mod({_k}, 3) * 0.6), sin({_a}) * 3.5)
             gale_puff({_pt}, 2, 0.1)
             if mod({_k}, 3) is 0:
                 make 1 of sweep_attack at {_pt}
-        loop all players in radius 3.5 around player:
-            if magma_valid(player, loop-player) is true:
-                set {_hit} to true
-                set {_target} to loop-player
-                stop loop
+        set {_near::*} to all players in radius 3.5 around player
+        loop {_near::*}:
+            if loop-value is valid:
+                if magma_valid(player, loop-value) is true:
+                    set {_hit} to true
+                    set {_target} to loop-value
+                    stop loop
         if {_hit} is true:
             stop loop
         wait 5 ticks
@@ -242,11 +278,11 @@ function gale_ult(p: player, v: player):
     play sound "entity.breeze.wind_burst" with volume 3 with pitch 0.6 at {_c}
     magma_move({_vp::*}, {_air}, {_al} ~ vector(0, 4, 0), 30)
     set {_t} to 0
-    loop 20 times:
+    loop 16 times:
         add 1 to {_t}
         set {_a} to {_t} * 11
-        set {_pos} to {_c} ~ vector(cos({_a}) * 8, 1 + ({_t} * 0.4), sin({_a}) * 8)
-        magma_cam({_cam}, {_pos}, {_c} ~ vector(0, 1 + ({_t} * 0.18), 0), 2, {_p}, {_v})
+        set {_pos} to {_c} ~ vector(cos({_a}) * 8, 1 + ({_t} * 0.5), sin({_a}) * 8)
+        magma_cam({_cam}, {_pos}, {_c} ~ vector(0, 1 + ({_t} * 0.22), 0), 2, {_p}, {_v})
         gale_tornado({_c}, {_t})
         wait 2 ticks
     if magma_ok({_p}, {_v}, {_id}) is false:
@@ -301,3 +337,31 @@ function gale_ult(p: player, v: player):
         magma_hurt({_v}, 12, {_p})
         set velocity of {_v} to vector((x of {_f}) * 0.8, 1, (z of {_f}) * 0.8)
         gale_burst(location of {_v})
+
+# ---------------- PROTECTION & CLEANUP ----------------
+
+on player stop spectating:
+    if {in.cutscene.%uuid of player%} is true:
+        cancel event
+
+on sneak toggle:
+    if {in.cutscene.%uuid of player%} is true:
+        cancel event
+
+on command:
+    if {in.cutscene.%uuid of player%} is true:
+        cancel event
+
+on quit:
+    set {ult.aura.active.%uuid of player%} to false
+    magma_restore(player)
+
+on join:
+    set {ult.aura.active.%uuid of player%} to false
+    wait 1 tick
+    magma_restore(player)
+
+on load:
+    loop all players:
+        set {ult.aura.active.%uuid of loop-player%} to false
+        magma_restore(loop-player)
