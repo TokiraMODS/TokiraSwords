@@ -642,11 +642,46 @@ def main(argv):
                     fail("%s: an entity scan runs inside a per-tick loop" % sname)
                     break
 
+        # --- the hit bookkeeping must be reset for every damage wave ------
+        #  The "already hit this target" flag used to survive the whole
+        #  server uptime, so the second activation of an ability never
+        #  damaged anything (and in Gale's case only the first of the three
+        #  thrusts ever landed).
+        for sname in SCRIPT_SET[1:]:
+            t = texts[sname]
+            for m in re.finditer(r"\{(_done_[a-z]+)::", t):
+                name = m.group(1)
+                if "delete {%s::*}" % name not in t:
+                    fail("%s: %s is never reset, so a target could only be hit "
+                         "once for the whole server uptime" % (sname, name))
+
+        # --- the golden apple hearts must be wiped by every hit ------------
+        shared = texts[SCRIPT_SET[0]]
+        m = re.search(r"function magma_absorb\([^)]*\):\n((?:    .*\n)*)", shared)
+        if not m:
+            fail("%s: the shared core has no magma_absorb helper"
+                 % SCRIPT_SET[0])
+        elif "remove all absorption from the potion effects of" not in m.group(1):
+            fail("%s: magma_absorb does not remove the absorption potion "
+                 "effect, golden apple hearts would survive" % SCRIPT_SET[0])
+        m = re.search(r"function magma_hurt\([^)]*\):\n((?:    .*\n)*)", shared)
+        if not m:
+            fail("%s: magma_hurt is missing" % SCRIPT_SET[0])
+        elif "magma_absorb(" not in m.group(1):
+            fail("%s: magma_hurt does not wipe the golden apple hearts before "
+                 "it damages the victim" % SCRIPT_SET[0])
+
+        # --- every sword has to damage its targets -------------------------
+        for sname in SCRIPT_SET[1:]:
+            if "magma_hurt(" not in texts[sname]:
+                fail("%s: the script never calls magma_hurt" % sname)
+
         if nonlocal_ok[0]:
             print("  [ok] cooldowns, magma angle, 29 part models, Shift+F,")
             print("       armour proof attacker aware damage, the damage table,")
-            print("       cutscene prop cleanup, victim based cleanup and scan")
-            print("       free animation loops")
+            print("       cutscene prop cleanup, victim based cleanup, scan")
+            print("       free animation loops, per wave hit bookkeeping and")
+            print("       golden apple heart removal")
         else:
             print()
             print("RESULT: FAILED (strict)")

@@ -84,3 +84,18 @@ python3 tools/deploy_tokira.py --target /path/to/plugins/Skript/scripts --dry-ru
 
 `/tokira status <player>` prints the live state of a player (held sword,
 sneaking flag, cooldowns, locks, and whether Shift+F would be accepted).
+
+## Golden apple hearts
+
+A golden apple does not add hearts to the health bar - it grants the
+`Absorption` potion effect, and those hearts soak the first four hearts of
+every hit. Every Tokira hit therefore removes the `Absorption` effect of its
+victim **before** the damage is applied (`magma_absorb` in the shared core),
+so the golden apple hearts are gone and the hit lands on the real health.
+
+## Diagnostics
+
+`/set {mc.debug} to true` switches on an action bar message for every single
+hit of every sword, so it is obvious whether an ability reached its target at
+all. `{mc.hits}` counts every hit that was actually dealt.
+`/set {mc.debug} to false` switches it off again.

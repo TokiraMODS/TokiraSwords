@@ -148,6 +148,8 @@ function gale_build_rig(root: location, yaw: number, pitch: number, sc: number) 
 
 function gale_ring(p: player, o: location, f: vector, dmg: number):
     # ONE entity scan for the whole ring instead of one per ring step.
+    # New damage wave: a target may only be hit once per wave.
+    delete {_done_g::*}
     set {_targets::*} to all living entities in radius 14 around {_o}
     set {_s} to 0
     loop 8 times:
@@ -163,9 +165,9 @@ function gale_ring(p: player, o: location, f: vector, dmg: number):
         loop {_targets::*}:
             if loop-value-2 is valid:
                 if distance between location of loop-value-2 and {_c} <= 1.8:
-                    if {_done::%uuid of loop-value-2%} is not set:
+                    if {_done_g::%uuid of loop-value-2%} is not set:
                         if magma_valid({_p}, loop-value-2) is true:
-                            set {_done::%uuid of loop-value-2%} to true
+                            set {_done_g::%uuid of loop-value-2%} to true
                             magma_hurt(loop-value-2, {_dmg}, {_p})
                             set velocity of loop-value-2 to vector((x of {_f}) * 0.9, 0.35, (z of {_f}) * 0.9)
                             gale_burst(location of loop-value-2)
@@ -254,6 +256,8 @@ on right click:
     play sound "entity.breeze.wind_burst" with volume 2 with pitch 0.8 at {_o}
     gale_burst({_o} ~ vector(0, 0.5, 0))
     # One scan for the whole dash instead of one per dash tick.
+    # New damage wave: a target may only be hit once per wave.
+    delete {_done_gs::*}
     set {_targets::*} to all living entities in radius 4 around player
     set {_t} to 0
     loop 14 times:
@@ -277,9 +281,9 @@ on right click:
         gale_tornado(location of player, {_t})
         loop {_targets::*}:
             if loop-value-2 is valid:
-                if {_done::%uuid of loop-value-2%} is not set:
+                if {_done_gs::%uuid of loop-value-2%} is not set:
                     if magma_valid(player, loop-value-2) is true:
-                        set {_done::%uuid of loop-value-2%} to true
+                        set {_done_gs::%uuid of loop-value-2%} to true
                         magma_hurt(loop-value-2, 10, player)
                         set {_v} to vector from location of loop-value-2 to location of player
                         set velocity of loop-value-2 to vector((x of {_v}) * 0.3, 0.5, (z of {_v}) * 0.3)

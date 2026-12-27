@@ -274,6 +274,8 @@ on left click:
     magma_kick(player, -6)
 
     # ONE entity scan for the whole jet instead of one scan per jet step.
+    # New damage wave: a target may only be hit once per wave.
+    delete {_done_b::*}
     set {_targets::*} to all living entities in radius 14 around {_o}
     set {_dist} to 0
     loop 16 times:
@@ -290,10 +292,10 @@ on left click:
         loop {_targets::*}:
             if loop-value-2 is valid:
                 if distance between location of loop-value-2 and {_pt} <= 1.9:
-                    if {_done::%uuid of loop-value-2%} is not set:
+                    if {_done_b::%uuid of loop-value-2%} is not set:
                         if magma_valid(player, loop-value-2) is true:
                             if magma_cone({_o}, {_f}, loop-value-2) is true:
-                                set {_done::%uuid of loop-value-2%} to true
+                                set {_done_b::%uuid of loop-value-2%} to true
                                 magma_hurt(loop-value-2, 8, player)
                                 set velocity of loop-value-2 to vector((x of {_f}) * 1.15, 0.38, (z of {_f}) * 1.15)
                                 brine_splash(location of loop-value-2, 6)
@@ -346,6 +348,8 @@ on right click:
 
     play sound "item.trident.riptide_2" with volume 2.0 with pitch 0.9 at {_o}
     # ONE entity scan for the whole spin instead of one scan per spin step.
+    # New damage wave: a target may only be hit once per wave.
+    delete {_done_bs::*}
     set {_targets::*} to all living entities in radius 5 around {_o}
     set {_spin} to 0
     loop 9 times:
@@ -370,10 +374,10 @@ on right click:
         loop {_targets::*}:
             if loop-value-2 is valid:
                 if distance between location of loop-value-2 and {_o} <= 4.5:
-                    if {_done::%uuid of loop-value-2%} is not set:
+                    if {_done_bs::%uuid of loop-value-2%} is not set:
                         if magma_valid(player, loop-value-2) is true:
                             if magma_cone({_o}, {_sf}, loop-value-2) is true:
-                                set {_done::%uuid of loop-value-2%} to true
+                                set {_done_bs::%uuid of loop-value-2%} to true
                                 magma_hurt(loop-value-2, 9, player)
                                 apply slowness 2 to loop-value-2 for 4 seconds
                                 set {_rel} to vector from {_o} to location of loop-value-2

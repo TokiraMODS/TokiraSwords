@@ -302,6 +302,8 @@ on left click:
 
     # ===== T=24-33: Crescents fly out =====
     # ONE entity scan for the whole wave instead of one scan per crescent.
+    # New damage wave: a target may only be hit once per wave.
+    delete {_done_v::*}
     set {_targets::*} to all living entities in radius 14 around {_o}
     loop 9 times:
         set {_s} to loop-number
@@ -314,10 +316,10 @@ on left click:
         loop {_targets::*}:
             if loop-value-2 is valid:
                 if distance between location of loop-value-2 and {_c} <= 2.2:
-                    if {_done::%uuid of loop-value-2%} is not set:
+                    if {_done_v::%uuid of loop-value-2%} is not set:
                         if magma_valid(player, loop-value-2) is true:
                             if magma_cone({_o}, {_f}, loop-value-2) is true:
-                                set {_done::%uuid of loop-value-2%} to true
+                                set {_done_v::%uuid of loop-value-2%} to true
                                 magma_hurt(loop-value-2, 12, player)
                                 ignite loop-value-2 for 3 seconds
                                 magma_boom(location of loop-value-2, 2)

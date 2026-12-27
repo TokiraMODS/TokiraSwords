@@ -90,6 +90,31 @@ function magma_cone(o: location, f: vector, e: entity) :: boolean:
 
 
 # =============================================================================
+#  GOLDEN APPLE HEARTS (ABSORPTION)
+# =============================================================================
+#  A golden apple does not add hearts to the health bar - it grants the
+#  "Absorption" potion effect.  In modern Minecraft that effect works by
+#  adding a temporary +4 modifier to the victim's
+#  minecraft:generic.max_absorption attribute, while the hearts themselves
+#  are stored in the entity's absorption amount.
+#
+#  Vanilla clamps the stored absorption amount to that attribute
+#  (LivingEntity#setAbsorptionAmount) and re-clamps it every time the
+#  attribute changes (LivingEntity#onAttributeUpdated).  Removing the
+#  "Absorption" potion effect therefore drops the attribute modifier, the
+#  maximum absorption falls back to 0 and the golden apple hearts are wiped
+#  immediately.
+#
+#  This has to happen BEFORE the damage is applied, otherwise the apple
+#  hearts would soak the first four hearts of every Tokira hit.
+# =============================================================================
+function magma_absorb(v: living entity):
+    if {_v} is not valid:
+        stop
+    remove all absorption from the potion effects of {_v}
+
+
+# =============================================================================
 #  DAMAGE  (attacker aware AND armour proof)
 # =============================================================================
 #  WHY "make <attacker> damage <victim> by <n> hearts" IS NOT ENOUGH
@@ -117,10 +142,22 @@ function magma_cone(o: location, f: vector, e: entity) :: boolean:
 #
 #  The amount is in HEARTS (= 2 hit points).  See the damage table in
 #  README.md.
+#
+#  The golden apple hearts of the victim are wiped before the hit lands,
+#  see magma_absorb above.
+#
+#  Optional diagnostics:  /set {mc.debug} to true  switches on an action bar
+#  message for every single hit, which makes it obvious whether an ability
+#  reached its target at all.  {mc.hits} counts every hit of every sword.
 # =============================================================================
 function magma_hurt(v: living entity, amount: number, p: player):
     if {_v} is not valid:
         stop
+    # Golden apple hearts would soak the hit, so they are wiped first.
+    magma_absorb({_v})
+    add 1 to {mc.hits}
+    if {mc.debug} is true:
+        send action bar "&7[Tokira] &f%name of {_v}% &7-> &f%{_amount}% hearts" to {_p}
     set {_src} to a custom damage source:
         set the damage type to minecraft:generic
         set the causing entity to {_p}
