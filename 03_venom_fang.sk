@@ -1,9 +1,12 @@
 # =============================================================================
 #  03 - VENOM FANG (Common)
-#  Platform : Paper 26.3 | Skript 2.10+ | SkBee | PacketEvents | DisplayEntityUtils
-#  SYNTAX VERIFIED against Skript 2.10+ upstream sources (display expressions,
+#  Platform : Paper 26.3 | Skript 2.12+ | SkBee
+#  SYNTAX VERIFIED against upstream Skript master sources (display expressions,
 #  quaternion/transformation API, entity-data spawn patterns, function parameter
 #  & return types) and SkBee's particle grammar.
+#  Only SkBee is needed besides Skript: every model is a NATIVE block display
+#  and the cutscene camera is a native item display, so DisplayEntityUtils and
+#  PacketEvents are no longer required.
 #  Requires : 00_tokira_shared.sk  (the shared core library)
 #             Deploy this file TOGETHER with 00_tokira_shared.sk and the other
 #             three sword files, then reload the WHOLE script set.  See the

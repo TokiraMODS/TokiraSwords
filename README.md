@@ -1,7 +1,9 @@
 # TokiraSwords
 
 Skript ability scripts for the four Tokira swords on a Paper 26.3 server
-(Skript **2.12+**, SkBee, PacketEvents, DisplayEntityUtils).
+(**Skript 2.12+** and **SkBee** - that is all; the models are native block
+displays and the cutscene camera is a native item display, so
+DisplayEntityUtils and PacketEvents are not needed).
 
 | File | Sword | Tier | Model | Cooldowns (primary / secondary / ultimate hit / ultimate miss) |
 |---|---|---|---|---|

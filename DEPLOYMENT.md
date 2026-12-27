@@ -59,6 +59,21 @@ The tool
 
 ### 2.2 By hand
 
+You upload **exactly five files** - the five `.sk` scripts. The `tools/`
+folder, the README and the ability reference stay on your machine; the
+server never needs them.
+
+| Upload to the server | Stays local |
+|---|---|
+| `00_tokira_shared.sk` | `tools/check_skript_functions.py` |
+| `01_magma_cleaver (2).sk` | `tools/deploy_tokira.py` |
+| `02_gale_rapier (1).sk` | `README.md`, `DEPLOYMENT.md` |
+| `03_venom_fang.sk` | `custom_swords_abilities_and_cooldowns-v2.txt` |
+| `06_brine_cutlass.sk` | |
+
+Server side you need **Skript 2.12+** and **SkBee**. Nothing else -
+DisplayEntityUtils and PacketEvents are not used any more.
+
 1. Copy all five `.sk` files into the Skript scripts folder.
 2. Disable stale or duplicate copies by **renaming** them with a leading `-`
    (for example `-01_magma_cleaver (2).sk`). Skript ignores every file whose
