@@ -1,7 +1,16 @@
 # =============================================================================
 #  00 - TOKIRA SHARED CORE LIBRARY
-#  Platform : Paper 26.3 | Skript 2.10+ | SkBee | PacketEvents | DisplayEntityUtils
+#  Platform : Paper 26.3 | Skript 2.12+ | SkBee | PacketEvents | DisplayEntityUtils
 #  SYNTAX VERIFIED against upstream Skript master sources.
+#
+#  MINIMUM SKRIPT VERSION: 2.12
+#  ------------------------------------------------------------------
+#  The abilities deal their damage through an explicit CUSTOM DAMAGE SOURCE
+#  ("a custom damage source ... damage ... using {_source}") so that the hit
+#  is not reduced by the victim's armour.  That syntax was added in Skript
+#  2.12 and needs org.bukkit.damage.DamageSource (Paper 1.20.4+).
+#  On an older Skript this file would NOT load at all - check the version
+#  before deploying.
 # =============================================================================
 #  WHY THIS FILE EXISTS
 #  ---------------------------------------------------------------------------
@@ -80,19 +89,44 @@ function magma_cone(o: location, f: vector, e: entity) :: boolean:
     return false
 
 
-# Damage: Skript's attacker aware damage effect.
-#   make <attacker> damage <victim> by <n> hearts
-# credits the attacker (Bukkit: Damageable.damage(amount * 2, attacker)), so
-# kill credit, mob-kill statistics and anti-cheat all see the right source.
-# The old console command could never work: "/damage" only accepts a player
-# NAME or an @selector as its entity argument - a raw UUID is rejected, so
-# the victim was never damaged at all.
-# The amount is in HEARTS (= hit points), see the Gale Rapier comment
-# "Damage rises 2, 4, 6 so quick hits still count (6 HP total)".
-function magma_hurt(v: entity, amount: number, p: player):
+# =============================================================================
+#  DAMAGE  (attacker aware AND armour proof)
+# =============================================================================
+#  WHY "make <attacker> damage <victim> by <n> hearts" IS NOT ENOUGH
+#  ---------------------------------------------------------------------------
+#  That effect ends up in Bukkit's Damageable#damage(amount, entity).  Paper
+#  implements it as
+#       ((CraftLivingEntity) source).getHandle().createDamageSource()
+#  which is the vanilla "minecraft:player_attack" damage type.  "player_attack"
+#  is NOT part of the vanilla #minecraft:bypasses_armor tag, so every single
+#  point of armour reduces the hit: a full diamond set (20 points = 80%
+#  reduction) cut the ability damage down to a fifth and the abilities felt
+#  completely ineffective against armoured players.
+#
+#  The fix is an EXPLICIT damage source:
+#    * "minecraft:generic" IS part of the vanilla #minecraft:bypasses_armor
+#      tag, so the raw amount lands on the target no matter how much armour
+#      it wears, and
+#    * "causing entity" AND "direct entity" are both the attacker, so kill
+#      credit, the death message, mob kill statistics and anti cheat all
+#      still see the real attacker.
+#
+#  The old console command could never work either: "/damage" only accepts a
+#  player NAME or an @selector as its entity argument - a raw UUID is
+#  rejected, so the victim was never damaged at all.
+#
+#  The amount is in HEARTS (= 2 hit points).  See the damage table in
+#  README.md.
+# =============================================================================
+function magma_hurt(v: living entity, amount: number, p: player):
     if {_v} is not valid:
         stop
-    make {_p} damage {_v} by {_amount} hearts
+    set {_src} to a custom damage source:
+        set the damage type to minecraft:generic
+        set the causing entity to {_p}
+        set the direct entity to {_p}
+        set the damage location to location of {_v}
+    damage {_v} by {_amount} hearts using {_src}
 
 
 # Native swing + native relative pitch change (no console command dispatch).
@@ -202,49 +236,72 @@ function magma_implode(l: location):
         make 1 of dust using dustOption(rgb(255, 240, 170), 1.2) at {_pt}
 
 
-# A single blade model (Gale Rapier / Venom Fang).
-function mc_sword_display(l: location, look: location) :: entity:
-    set {_yaw} to yaw of {_l}
-    set {_pitch} to pitch of {_l}
-    if {_look} is set:
-        set {_ang} to magma_look_angles({_l}, {_look})
-        set {_yaw} to x of {_ang}
-        set {_pitch} to y of {_ang}
-    set {_loc} to location(x-coordinate of {_l}, y-coordinate of {_l}, z-coordinate of {_l}, world of {_l}, {_yaw}, {_pitch})
-    spawn an item display of iron_sword at {_loc}
+# =============================================================================
+#  VOXEL RIG PRIMITIVES  (the 3D sword models)
+# =============================================================================
+#  Every sword model of this set is a rig of native block displays.  The rig
+#  is built once, moved with ONE teleport call and removed again - there is
+#  not a single console command and not a single entity selector scan involved.
+#
+#  RIG SPACE
+#  --------
+#  * the rig root is the pivot of the model (the grip of the sword)
+#  * the blade points along the rig's own local +Z axis
+#  * the blade is THIN in X and TALL in Y, exactly like the Magma Cleaver,
+#    so the glowing rails sit on the upper and lower edge of the blade
+#  * cx/cy/cz is the CENTRE of a part, sx/sy/sz its FULL size
+# =============================================================================
+
+# One block of a sword rig.
+function mc_block_part(root: location, yaw: number, pitch: number, bd: blockdata, cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, sc: number) :: entity:
+    set {_fsx} to {_sx} * {_sc}
+    set {_fsy} to {_sy} * {_sc}
+    set {_fsz} to {_sz} * {_sc}
+    set {_tx} to ({_cx} * {_sc}) - (0.5 * {_fsx})
+    set {_ty} to ({_cy} * {_sc}) - (0.5 * {_fsy})
+    set {_tz} to ({_cz} * {_sc}) - (0.5 * {_fsz})
+
+    set {_loc} to location(x-coordinate of {_root}, y-coordinate of {_root}, z-coordinate of {_root}, world of {_root}, {_yaw}, {_pitch})
+    spawn a block display at {_loc}
     set {_d} to last spawned entity
     set metadata "tokira_model" of {_d} to true
+    set block data of {_d} to {_bd}
+    set transformation translation of {_d} to vector({_tx}, {_ty}, {_tz})
+    set transformation scale of {_d} to vector({_fsx}, {_fsy}, {_fsz})
+    set display view range of {_d} to 8
+    set block light override of {_d} to 15
+    set sky light override of {_d} to 15
     set teleport duration of {_d} to 1 tick
     return {_d}
 
 
-# Keeps a model glued in front of the player for a few ticks.
-function magma_follow(d: entity, p: player, ticks: number):
+# Moves a whole rig with ONE Skript effect call.
+function mc_rig_move(parts: entities, root: location, yaw: number, pitch: number):
+    set {_loc} to location(x-coordinate of {_root}, y-coordinate of {_root}, z-coordinate of {_root}, world of {_root}, {_yaw}, {_pitch})
+    force teleport {_parts::*} to {_loc}
+
+
+# Keeps a whole rig glued in front of the player for a few ticks.
+function magma_rig_follow(parts: entities, p: player, ticks: number, pitch: number):
     loop {_ticks} times:
         if {_p} is not online:
             stop loop
-        if {_d} is not valid:
-            stop loop
         set {_o} to location of {_p}
         set {_f} to magma_forward({_o})
-        set {_pos} to {_o} ~ vector(0, 1.4, 0) ~ ({_f} * 1.4)
-        magma_tp({_d}, {_pos}, {_pos} ~ ({_f} * 3), 1 tick)
+        set {_pos} to {_o} ~ vector(0, 1.35, 0) ~ ({_f} * 1.5)
+        mc_rig_move({_parts::*}, {_pos}, yaw of {_o}, {_pitch})
         wait 1 tick
 
 
-# Blade pose without a single console command.
-function magma_pose(d: entity, angle: number, ticks: timespan, drop: number):
-    if {_d} is not valid:
-        stop
-    set {_rad} to {_angle} * 3.14159 / 180
-    set {_ty} to (cos({_rad}) * 0.8) + {_drop}
-    set {_tz} to sin({_rad}) * 0.8
-    set transformation translation of {_d} to vector(0, {_ty}, {_tz})
-    set left transformation rotation of {_d} to quaternion(cos({_rad} / 2), sin({_rad} / 2), 0, 0)
-    set transformation scale of {_d} to vector(1.8, 1.8, 1.8)
-    set right transformation rotation of {_d} to quaternion(0.65, -0.27, 0.65, -0.27)
-    set interpolation delay of {_d} to 0 ticks
-    set interpolation duration of {_d} to {_ticks}
+# The tip of a rig that points along its own local +Z axis (the blade axis).
+# Used by the blade trail VFX of the Gale Rapier and the Venom Fang.
+function magma_tip(root: location, yaw: number, pitch: number, len: number) :: location:
+    set {_flat} to location(x-coordinate of {_root}, y-coordinate of {_root}, z-coordinate of {_root}, world of {_root}, {_yaw}, 0)
+    set {_f} to magma_forward({_flat})
+    set {_rad} to {_pitch} * 3.14159265 / 180
+    set {_c} to cos({_rad})
+    set {_s} to sin({_rad})
+    return magma_rel({_root}, {_f}, {_len} * {_c}, 0, {_len} * (0 - {_s}))
 
 
 # Remembers the model of a player so that it can always be cleaned up.
@@ -274,6 +331,10 @@ function mc_cleanup_models():
     loop all item displays:
         if metadata "tokira_model" of loop-entity is set:
             kill loop-entity
+    # Every cutscene session that is still registered is dead as well.
+    set {_sessions::*} to {mc.props::*}
+    loop {_sessions::*}:
+        mc_props_kill({loop-value})
 
 
 # =============================================================================
@@ -357,6 +418,10 @@ function magma_save(p: player, id: text):
 
 
 function magma_restore(p: player):
+    # A cutscene that was interrupted (quit, death, reload) still has to
+    # clean up its camera, puppets and sword rig.
+    if {mc.session.%uuid of {_p}%} is set:
+        mc_props_kill({mc.session.%uuid of {_p}%})
     if {mc.save.gm.%uuid of {_p}%} is not set:
         stop
     delete {in.cutscene.%uuid of {_p}%}
@@ -382,12 +447,35 @@ function magma_end(p: player, v: player, id: text, props: entities):
         magma_restore({_p})
     if {mc.session.%uuid of {_v}%} is {_id}:
         magma_restore({_v})
+    # Kills the cutscene props that were registered for this session - this
+    # also covers the case where the cutscene was interrupted (quit, death)
+    # and magma_end was never reached.
+    mc_props_kill({_id})
     # "{_props::*}" is the parameter itself - function parameters are LOCAL
     # variables, so the "_" prefix is mandatory.  Without it the loop would
     # read a global variable and nothing would ever be cleaned up.
     loop {_props::*}:
         if loop-value is valid:
             kill loop-value
+
+
+# Remembers the cutscene props (camera, puppets and the sword rig) of a
+# session so that they can be removed even when the cutscene is interrupted.
+function mc_props_set(id: text, props: entities):
+    set {mc.props.%{_id}%::*} to {_props::*}
+    if {mc.props::*} does not contain {_id}:
+        add {_id} to {mc.props::*}
+
+
+# Removes every model of a cutscene session.
+function mc_props_kill(id: text):
+    if {mc.props.%{_id}%::*} is set:
+        set {_p::*} to {mc.props.%{_id}%::*}
+        delete {mc.props.%{_id}%::*}
+        loop {_p::*}:
+            if loop-value is valid:
+                kill loop-value
+    remove {_id} from {mc.props::*}
 
 
 function magma_flash(p: player, v: player):

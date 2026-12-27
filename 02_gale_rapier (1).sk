@@ -11,7 +11,12 @@
 # =============================================================================
 #  PERFORMANCE NOTES
 #  ---------------------------------------------------------------------------
-#  * The display sword is spawned natively (no /summon, no /item command spam).
+#  * The Gale Rapier is a REAL 3D MODEL again: 29 native block displays that
+#    form a long, slender fencing blade with glowing edges - the same
+#    technique the Magma Cleaver uses.  It is built, posed, moved and removed
+#    with native display expressions only (no /summon, no /item command, no
+#    entity selector scan) and every part carries the "tokira_model" metadata
+#    so a leftover model can always be found and removed.
 #  * The wind ring used to run 12 radius scans per ring (36 per ability) - it
 #    now runs ONE scan per ring and distance-checks the cached entity list.
 #  * Tornado / line effects run fewer, bigger steps: every SkBee call is one
@@ -44,6 +49,15 @@ function gale_burst(l: location):
     make 60 of end_rod at {_l} with offset vector(0.2, 0.2, 0.2) with extra 0.3
     make 40 of cloud at {_l} with offset vector(0.3, 0.3, 0.3) with extra 0.4
 
+# The blade trail of the rapier - wind particles along the blade axis.
+function gale_trail(root: location, yaw: number, pitch: number, n: number):
+    set {_tip} to magma_tip({_root}, {_yaw}, {_pitch}, 2.9)
+    set {_mid} to magma_tip({_root}, {_yaw}, {_pitch}, 1.6)
+    gale_puff({_tip}, {_n}, 0.1)
+    make 2 of end_rod at {_tip} with offset vector(0.06, 0.06, 0.06)
+    make 1 of sweep_attack at {_mid}
+    make 1 of sweep_attack at {_tip}
+
 # 16 steps instead of 28 and the position is calculated only once per step.
 function gale_tornado(l: location, t: number):
     set {_k} to 0
@@ -72,24 +86,60 @@ function gale_line(a: location, b: location):
         if mod({_i}, 4) is 0:
             make 1 of sweep_attack at {_pt}
 
-# ---------------- ABILITY 3D MODEL (native blade display) ----------------
+# ---------------- ABILITY 3D MODEL (29 part native voxel rig) ----------------
+#
+#  The Gale Rapier is a long, slender fencing blade:
+#    * a wrapped grip with a glowing sea lantern pommel
+#    * a small swept guard with glowing quillons
+#    * a three metre blade that tapers towards the point
+#    * steel edge rails, glowing wind rails and fuller lines on both faces
+#
+#  RIG SPACE: the root is the pivot (the grip), the blade points along the
+#  rig's own local +Z axis, the blade is thin in X and tall in Y - exactly
+#  like the Magma Cleaver, so the rails sit on the edges of the blade.
+function gale_build_rig(root: location, yaw: number, pitch: number, sc: number) :: entities:
+    # 1. Grip & pommel
+    set {_m::1} to mc_block_part({_root}, {_yaw}, {_pitch}, sea_lantern, 0, 0, -1.32, 0.24, 0.24, 0.24, {_sc})
+    set {_m::2} to mc_block_part({_root}, {_yaw}, {_pitch}, white_concrete, 0, 0, -1.16, 0.14, 0.14, 0.12, {_sc})
+    set {_m::3} to mc_block_part({_root}, {_yaw}, {_pitch}, dark_prismarine, 0, 0, -0.80, 0.18, 0.18, 0.66, {_sc})
+    set {_m::4} to mc_block_part({_root}, {_yaw}, {_pitch}, white_concrete, 0, 0, -0.99, 0.21, 0.21, 0.09, {_sc})
+    set {_m::5} to mc_block_part({_root}, {_yaw}, {_pitch}, white_concrete, 0, 0, -0.62, 0.21, 0.21, 0.09, {_sc})
+    set {_m::6} to mc_block_part({_root}, {_yaw}, {_pitch}, light_blue_concrete, 0, 0, -0.44, 0.22, 0.22, 0.14, {_sc})
 
-# The blade of the rapier.
-function gale_sword(l: location, look: location) :: entity:
-    set {_d} to mc_sword_display({_l}, {_look})
-    gale_thrustpose({_d}, 0, 0 ticks)
-    return {_d}
+    # 2. Swept guard with glowing quillons
+    set {_m::7} to mc_block_part({_root}, {_yaw}, {_pitch}, prismarine_bricks, 0, 0, -0.26, 0.16, 0.24, 0.22, {_sc})
+    set {_m::8} to mc_block_part({_root}, {_yaw}, {_pitch}, prismarine, 0, 0.16, -0.24, 0.13, 0.20, 0.16, {_sc})
+    set {_m::9} to mc_block_part({_root}, {_yaw}, {_pitch}, prismarine, 0, -0.16, -0.24, 0.13, 0.20, 0.16, {_sc})
+    set {_m::10} to mc_block_part({_root}, {_yaw}, {_pitch}, sea_lantern, 0, 0.30, -0.20, 0.12, 0.14, 0.15, {_sc})
+    set {_m::11} to mc_block_part({_root}, {_yaw}, {_pitch}, sea_lantern, 0, -0.30, -0.20, 0.12, 0.14, 0.15, {_sc})
 
-# Thrust pose of the blade (no console command).
-function gale_thrustpose(d: entity, z: number, ticks: timespan):
-    if {_d} is not valid:
-        stop
-    set transformation translation of {_d} to vector(0, 0, {_z})
-    set left transformation rotation of {_d} to quaternion(cos(0.7854), sin(0.7854), 0, 0)
-    set transformation scale of {_d} to vector(1.6, 1.6, 1.6)
-    set right transformation rotation of {_d} to quaternion(0.65, -0.27, 0.65, -0.27)
-    set interpolation delay of {_d} to 0 ticks
-    set interpolation duration of {_d} to {_ticks}
+    # 3. The blade
+    set {_m::12} to mc_block_part({_root}, {_yaw}, {_pitch}, prismarine, 0, 0, 0.14, 0.20, 0.46, 0.40, {_sc})
+    set {_m::13} to mc_block_part({_root}, {_yaw}, {_pitch}, prismarine_bricks, 0, 0, 0.58, 0.18, 0.42, 0.52, {_sc})
+    set {_m::14} to mc_block_part({_root}, {_yaw}, {_pitch}, prismarine, 0, 0, 1.08, 0.17, 0.38, 0.46, {_sc})
+    set {_m::15} to mc_block_part({_root}, {_yaw}, {_pitch}, prismarine_bricks, 0, 0, 1.52, 0.16, 0.34, 0.42, {_sc})
+    set {_m::16} to mc_block_part({_root}, {_yaw}, {_pitch}, prismarine, 0, 0, 1.92, 0.15, 0.30, 0.36, {_sc})
+    set {_m::17} to mc_block_part({_root}, {_yaw}, {_pitch}, prismarine_bricks, 0, 0, 2.22, 0.13, 0.24, 0.24, {_sc})
+    set {_m::18} to mc_block_part({_root}, {_yaw}, {_pitch}, light_blue_concrete, 0, 0, 2.44, 0.11, 0.18, 0.20, {_sc})
+    set {_m::19} to mc_block_part({_root}, {_yaw}, {_pitch}, white_concrete, 0, 0, 2.62, 0.08, 0.12, 0.16, {_sc})
+    set {_m::20} to mc_block_part({_root}, {_yaw}, {_pitch}, sea_lantern, 0, 0, 2.76, 0.05, 0.07, 0.12, {_sc})
+
+    # 4. Steel edge rails
+    set {_m::21} to mc_block_part({_root}, {_yaw}, {_pitch}, light_gray_concrete, 0, 0.20, 0.60, 0.10, 0.07, 0.52, {_sc})
+    set {_m::22} to mc_block_part({_root}, {_yaw}, {_pitch}, light_gray_concrete, 0, -0.20, 0.60, 0.10, 0.07, 0.52, {_sc})
+    set {_m::23} to mc_block_part({_root}, {_yaw}, {_pitch}, light_gray_concrete, 0, 0.17, 1.35, 0.09, 0.07, 0.86, {_sc})
+    set {_m::24} to mc_block_part({_root}, {_yaw}, {_pitch}, light_gray_concrete, 0, -0.17, 1.35, 0.09, 0.07, 0.86, {_sc})
+    set {_m::25} to mc_block_part({_root}, {_yaw}, {_pitch}, sea_lantern, 0, 0.15, 1.90, 0.07, 0.06, 0.52, {_sc})
+    set {_m::26} to mc_block_part({_root}, {_yaw}, {_pitch}, sea_lantern, 0, -0.15, 1.90, 0.07, 0.06, 0.52, {_sc})
+
+    # 5. Fuller lines on both faces of the blade
+    set {_m::27} to mc_block_part({_root}, {_yaw}, {_pitch}, white_concrete, 0.085, 0, 1.00, 0.03, 0.10, 1.60, {_sc})
+    set {_m::28} to mc_block_part({_root}, {_yaw}, {_pitch}, white_concrete, -0.085, 0, 1.00, 0.03, 0.10, 1.60, {_sc})
+
+    # 6. Wind band
+    set {_m::29} to mc_block_part({_root}, {_yaw}, {_pitch}, sea_lantern, 0, 0, 2.10, 0.15, 0.26, 0.10, {_sc})
+
+    return {_m::*}
 
 # ---------------- PRIMARY: WIND RINGS ----------------
 
@@ -131,22 +181,46 @@ on left click:
             stop
     set {cd.pri.%uuid of player%.gale_rapier} to now + 5 seconds
     set {_o} to location of player
-    # The blade model appears in front of the player for the three thrusts.
-    set {_sword} to gale_sword({_o} ~ vector(0, 1.3, 0), {_o} ~ vector(0, 1.3, 0))
-    mc_rig_set(player, {_sword})
-    magma_follow({_sword}, player, 14)
-    # Damage rises 2, 4, 6 so quick hits still count (6 HP total)
-    set {_dmg} to 0
+    set {_f} to magma_forward({_o})
+    set {_yaw} to yaw of {_o}
+    # The 29 part Gale Rapier appears in front of the player.
+    set {_root} to {_o} ~ vector(0, 1.35, 0) ~ ({_f} * 1.6)
+    set {_rig::*} to gale_build_rig({_root}, {_yaw}, -35, 1.0)
+    mc_rig_set(player, {_rig::*})
+    wait 1 tick
+
+    play sound "block.respawn_anchor.charge" with volume 1.2 with pitch 1.7 at {_o}
+    play sound "entity.breeze.shoot" with volume 1.0 with pitch 1.5 at {_o}
+    play sound "entity.breeze.wind_burst" with volume 1.0 with pitch 1.6 at {_o}
+    gale_burst({_o} ~ vector(0, 1.3, 0))
+    gale_trail({_root}, {_yaw}, -35, 6)
+
+    # Three rapid horizontal thrusts - the damage rises 5, 8 and 11 hearts.
+    set {_step} to 0
     loop 3 times:
-        add 2 to {_dmg}
+        add 1 to {_step}
+        set {_dmg} to ({_step} * 3) + 2
+        # --- wind up: the blade pulls back ---
         set {_o} to location of player
-        gale_thrustpose({_sword}, -0.5, 1 tick)
+        set {_f} to magma_forward({_o})
+        set {_yaw} to yaw of {_o}
+        set {_back} to {_o} ~ vector(0, 1.5, 0) ~ ({_f} * 0.9)
+        mc_rig_move({_rig::*}, {_back}, {_yaw}, -35)
+        gale_trail({_back}, {_yaw}, -35, 5)
         wait 1 tick
-        gale_thrustpose({_sword}, 1.4, 1 tick)
+        # --- thrust: the blade shoots forward, horizontal ---
+        set {_o} to location of player
+        set {_f} to magma_forward({_o})
+        set {_yaw} to yaw of {_o}
+        set {_front} to {_o} ~ vector(0, 1.35, 0) ~ ({_f} * 2.8)
+        mc_rig_move({_rig::*}, {_front}, {_yaw}, 0)
+        gale_trail({_front}, {_yaw}, 0, 12)
+        gale_burst(magma_tip({_front}, {_yaw}, 0, 2.9))
         magma_kick(player, 0)
-        play sound "entity.breeze.shoot" with volume 1 with pitch 1.4 at {_o}
-        play sound "entity.player.attack.sweep" with volume 1 with pitch 1.6 at {_o}
-        gale_ring(player, {_o}, magma_forward({_o}), {_dmg})
+        play sound "entity.breeze.shoot" with volume 1.5 with pitch 1.5 at {_o}
+        play sound "entity.player.attack.sweep" with volume 1.4 with pitch 1.7 at {_o}
+        play sound "item.trident.riptide_1" with volume 1.0 with pitch 1.6 at {_o}
+        gale_ring(player, {_o}, {_f}, {_dmg})
         wait 3 ticks
     mc_rig_clear(player)
 
@@ -166,11 +240,13 @@ on right click:
     set {cd.sec.%uuid of player%.gale_rapier} to now + 13 seconds
     set {_o} to location of player
     set {_f} to magma_forward({_o})
+    set {_yaw} to yaw of {_o}
     # Flight pose: the blade is extended while the dash starts.
-    set {_sword} to gale_sword({_o} ~ vector(0, 1.3, 0), {_o} ~ vector(0, 1.3, 0))
-    mc_rig_set(player, {_sword})
-    magma_follow({_sword}, player, 14)
-    gale_thrustpose({_sword}, 1.2, 3 ticks)
+    set {_root} to {_o} ~ vector(0, 1.35, 0) ~ ({_f} * 1.8)
+    set {_rig::*} to gale_build_rig({_root}, {_yaw}, -75, 1.0)
+    mc_rig_set(player, {_rig::*})
+    wait 1 tick
+    gale_trail({_root}, {_yaw}, -75, 8)
     magma_kick(player, 0)
     play sound "entity.breeze.wind_burst" with volume 2 with pitch 0.8 at {_o}
     gale_burst({_o} ~ vector(0, 0.5, 0))
@@ -183,6 +259,16 @@ on right click:
             stop loop
         if {in.cutscene.%uuid of player%} is true:
             stop loop
+        # The blade sweeps out of the 75 degree dive pose into the flight pose.
+        set {_ang} to -75
+        if {_t} <= 4:
+            set {_ang} to -75 + ({_t} * 13.75)
+        set {_o} to location of player
+        set {_f} to magma_forward({_o})
+        set {_yaw} to yaw of {_o}
+        set {_root} to {_o} ~ vector(0, 1.3, 0) ~ ({_f} * 1.9)
+        mc_rig_move({_rig::*}, {_root}, {_yaw}, {_ang})
+        gale_trail({_root}, {_yaw}, {_ang}, 5)
         if {_t} <= 8:
             set velocity of player to vector((x of {_f}) * 1.1, 0.12, (z of {_f}) * 1.1)
         gale_tornado(location of player, {_t})
@@ -191,7 +277,7 @@ on right click:
                 if {_done::%uuid of loop-value-2%} is not set:
                     if magma_valid(player, loop-value-2) is true:
                         set {_done::%uuid of loop-value-2%} to true
-                        magma_hurt(loop-value-2, 5, player)
+                        magma_hurt(loop-value-2, 10, player)
                         set {_v} to vector from location of loop-value-2 to location of player
                         set velocity of loop-value-2 to vector((x of {_v}) * 0.3, 0.5, (z of {_v}) * 0.3)
         set fall distance of player to 0
@@ -276,12 +362,16 @@ function gale_ult(p: player, v: player):
     set {_cam} to magma_display({_camloc}, {_c} ~ vector(0, 1.2, 0))
     set {_ap::*} to magma_puppet({_al}, {_c}, {_p}, minecraft:white_wool)
     set {_vp::*} to magma_puppet({_c}, {_al}, {_v}, minecraft:iron_block)
-    # The blade model takes part in the cutscene.
-    set {_sword} to gale_sword({_al} ~ vector(0, 1.2, 0), {_c} ~ vector(0, 1.2, 0))
+    # The 29 part Gale Rapier takes part in the cutscene.
+    set {_sroot} to magma_rel({_al}, {_f}, 0.9, 0, 1.25)
+    set {_sward::*} to gale_build_rig({_sroot}, yaw of {_f}, -25, 1.05)
     set {_props::*} to {_cam}
     add {_ap::*} to {_props::*}
     add {_vp::*} to {_props::*}
-    add {_sword} to {_props::*}
+    add {_sward::*} to {_props::*}
+    # Registered so that an interrupted cutscene (quit / death) still removes
+    # the camera, the puppets and the sword rig.
+    mc_props_set({_id}, {_props::*})
     set gamemode of {_p} to spectator
     set gamemode of {_v} to spectator
     force teleport {_p} to {_camloc}
@@ -302,6 +392,11 @@ function gale_ult(p: player, v: player):
         set {_pos} to {_c} ~ vector(cos({_a}) * 8, 1 + ({_t} * 0.5), sin({_a}) * 8)
         magma_cam({_cam}, {_pos}, {_c} ~ vector(0, 1 + ({_t} * 0.22), 0), 2 ticks, {_p}, {_v})
         gale_tornado({_c}, {_t})
+        # The rapier spins inside the tornado while the camera orbits.
+        set {_spin} to (yaw of {_f}) + ({_t} * 30)
+        set {_sroot} to magma_rel({_al}, {_f}, 0.9, 0, 1.25)
+        mc_rig_move({_sward::*}, {_sroot}, {_spin}, -25)
+        gale_trail({_sroot}, {_spin}, -25, 4)
         wait 2 ticks
     if magma_ok({_p}, {_v}, {_id}) is false:
         magma_end({_p}, {_v}, {_id}, {_props::*})
@@ -321,6 +416,11 @@ function gale_ult(p: player, v: player):
         magma_move({_ap::*}, {_next} ~ vector(0, -1, 0), {_air})
         gale_line({_prev} ~ vector(0, 0.2, 0), {_next} ~ vector(0, 0.2, 0))
         gale_burst({_air})
+        # The rapier lunges into the victim with every dash.
+        set {_syaw} to yaw of {_f}
+        set {_sr} to {_next} ~ vector(0, 0.15, 0)
+        mc_rig_move({_sward::*}, {_sr}, {_syaw}, -10)
+        gale_trail({_sr}, {_syaw}, -10, 8)
         play sound "entity.player.attack.sweep" with volume 3 with pitch 1.4 at {_c}
         play sound "entity.breeze.shoot" with volume 3 with pitch 1.6 at {_c}
         gale_tornado({_c}, {_t})
@@ -337,6 +437,11 @@ function gale_ult(p: player, v: player):
     wait 4 ticks
     magma_move({_vp::*}, {_c}, {_al})
     gale_line({_air}, {_c})
+    # The finishing stab.
+    set {_syaw} to yaw of {_f}
+    set {_sr} to magma_rel({_c}, {_f}, -1.6, 0, 1.1)
+    mc_rig_move({_sward::*}, {_sr}, {_syaw}, 35)
+    gale_trail({_sr}, {_syaw}, 35, 12)
     wait 4 ticks
     gale_burst({_c} ~ vector(0, 0.5, 0))
     gale_burst({_air})
@@ -351,7 +456,7 @@ function gale_ult(p: player, v: player):
     magma_end({_p}, {_v}, {_id}, {_props::*})
     if {_finish} is true:
         wait 1 tick
-        magma_hurt({_v}, 12, {_p})
+        magma_hurt({_v}, 24, {_p})
         set velocity of {_v} to vector((x of {_f}) * 0.8, 1, (z of {_f}) * 0.8)
         gale_burst(location of {_v})
 

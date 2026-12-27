@@ -1,6 +1,7 @@
 ================================================================================
 CUSTOM MINECRAFT SMP SWORDS: ABILITIES, ANIMATIONS, CUTSCENES & COOLDOWNS
-Server Platform: Paper 26.3 | Plugins: Skript 2.10+, SkBee, PacketEvents, DisplayEntityUtils
+Server Platform: Paper 26.3 | Plugins: Skript 2.12+, SkBee, PacketEvents, DisplayEntityUtils
+(Skript 2.12+ is required by the armour proof damage source - see README.md)
 ================================================================================
 
 SECTION 1: COMBAT CONTROLS & COOLDOWN ARCHITECTURE

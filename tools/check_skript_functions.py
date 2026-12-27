@@ -211,15 +211,17 @@ def defined_functions(text):
 
 
 def called_functions(text):
-    """Identifiers used in a real call position: name( ... )"""
+    """Identifiers used in a real call position: name( ... )
+
+    A call is only skipped when the identifier ITSELF is a connective
+    ("at (", "of (", "with extra (", ...).  The call must NOT be skipped
+    just because a connective happens to precede it: "set {_x} to
+    some_helper(...)" is a very real call and used to slip through.
+    """
     found = set()
     for m in re.finditer(r"(?<![\w.$-])([a-z_][a-zA-Z0-9_]*)\s*\(", text):
         name = m.group(1)
         if name in CONNECTIVES:
-            continue
-        before = text[:m.start()].rstrip()
-        prev = re.search(r"([a-zA-Z_]+)$", before)
-        if prev and prev.group(1).lower() in CONNECTIVES:
             continue
         found.add(name)
     return found
@@ -493,17 +495,35 @@ def main(argv):
                      "-140 + (ps * 18.5) -> 45" % (m.group(1), m.group(2), end_a))
 
         # --- models --------------------------------------------------------
+        # Every sword has to show a REAL 3D model while its ability runs.
+        # The model is a rig of native block displays (the Magma Cleaver is
+        # the reference), never a single generic item display.
         for sname, fn, want in (("01_magma_cleaver (2).sk", "mc_build_magma", 29),
-                                ("06_brine_cutlass.sk", "brine_build_rig", 29)):
+                                ("06_brine_cutlass.sk", "brine_build_rig", 29),
+                                ("02_gale_rapier (1).sk", "gale_build_rig", 29),
+                                ("03_venom_fang.sk", "venom_build_rig", 29)):
             body = block_of(texts[sname], fn)
-            got = len(re.findall(r"set \{_m::\d+\} to ", "\n".join(body or [])))
+            if body is None:
+                fail("%s: the model builder %s is missing" % (sname, fn))
+                continue
+            joined = "\n".join(body)
+            got = len(re.findall(r"set \{_m::\d+\} to ", joined))
             if got != want:
                 fail("%s: %s builds %d parts, expected %d" % (sname, fn, got, want))
-        for sname, fn in (("02_gale_rapier (1).sk", "gale_sword"),
-                          ("03_venom_fang.sk", "venom_sword")):
-            body = block_of(texts[sname], fn)
-            if body is None or "mc_sword_display" not in "\n".join(body):
-                fail("%s: %s does not use the native item display model" % (sname, fn))
+            if not re.search(r"(mc_block_part|mc_voxel|brine_voxel)\(", joined):
+                fail("%s: %s does not build the rig from native block displays"
+                     % (sname, fn))
+        # The old generic item display blade must be gone everywhere.
+        for sname in SCRIPT_SET:
+            if "iron_sword" in texts[sname] or "mc_sword_display" in texts[sname]:
+                fail("%s: the generic item display blade is still in use" % sname)
+        # Every rig has to be moved and removed through the shared helpers.
+        for sname in ("02_gale_rapier (1).sk", "03_venom_fang.sk"):
+            t = texts[sname]
+            if "mc_rig_move(" not in t:
+                fail("%s: the sword rig is never moved" % sname)
+            if "mc_rig_set(" not in t:
+                fail("%s: the sword rig is not registered for cleanup" % sname)
 
         # --- universal Shift+F ---------------------------------------------
         for sname in SCRIPT_SET[1:]:
@@ -517,9 +537,91 @@ def main(argv):
         if "tokira_ult_gate" not in texts["00_tokira_shared.sk"]:
             fail("00_tokira_shared.sk: the shared ultimate gate is missing")
 
-        # --- attacker aware damage -----------------------------------------
-        if "make {_p} damage {_v} by {_amount} hearts" not in texts["00_tokira_shared.sk"]:
-            fail("the shared damage helper is not attacker aware")
+        # --- attacker aware AND armour proof damage ------------------------
+        shared = texts["00_tokira_shared.sk"]
+        body = "\n".join(block_of(shared, "magma_hurt") or [])
+        if not body:
+            fail("the shared damage helper magma_hurt is missing")
+        else:
+            if "a custom damage source" not in body:
+                fail("magma_hurt does not use an explicit damage source - "
+                     "the hit would be reduced by the victim's armour")
+            if not re.search(r"set the damage type to (minecraft:)?generic\b", body):
+                fail("magma_hurt does not use the minecraft:generic damage "
+                     "type (the only vanilla type in #bypasses_armor that "
+                     "keeps the attacker)")
+            if "set the causing entity to {_p}" not in body:
+                fail("magma_hurt does not credit the attacker as the causing entity")
+            if "set the direct entity to {_p}" not in body:
+                fail("magma_hurt does not credit the attacker as the direct entity")
+            if "damage {_v} by {_amount} hearts using {_src}" not in body:
+                fail("magma_hurt does not apply the damage through the custom source")
+            if "magma_hurt(v: living entity" not in shared:
+                fail("magma_hurt does not take a living entity")
+
+        # --- every damage goes through the shared helper --------------------
+        for sname in SCRIPT_SET:
+            for m in re.finditer(r"\bmake\s+[^\n]*\bdamage\b[^\n]*\bby\b",
+                                 texts[sname]):
+                fail("%s: a raw 'make ... damage ... by ...' bypasses the "
+                     "armour proof damage helper (%s)" % (sname, m.group(0).strip()))
+
+        # --- Skript has no "is in" condition --------------------------------
+        # Skript only knows "contains" / "does not contain" - "x is in y"
+        # is a parse error and would kill the whole script.
+        for sname in SCRIPT_SET:
+            for m in re.finditer(r"\bis (not )?in\b", texts[sname]):
+                if re.search(r"\b(is|are) (not )?in\b", m.group(0)):
+                    fail("%s: '%s' is not a Skript condition - use "
+                         "'{list::*} contains x' instead"
+                         % (sname, m.group(0).strip()))
+
+        # --- the damage table ----------------------------------------------
+        # Every ability has to hit a lot harder than before, and the numbers
+        # must stay in sync with README.md.
+        dmg_spec = [
+            ("01_magma_cleaver (2).sk", [
+                ("magma_hurt(loop-value-2, 12, player)", "primary"),
+                ("magma_hurt(loop-value, 10, player)", "secondary"),
+                ("magma_hurt({_v}, 24, {_p})", "ultimate"),
+            ]),
+            ("02_gale_rapier (1).sk", [
+                ("magma_hurt(loop-value-2, {_dmg}, {_p})", "primary"),
+                ("magma_hurt(loop-value-2, 10, player)", "secondary"),
+                ("magma_hurt({_v}, 24, {_p})", "ultimate"),
+            ]),
+            ("03_venom_fang.sk", [
+                ("magma_hurt(loop-value-2, 12, player)", "primary"),
+                ("magma_hurt(loop-value, 10, player)", "secondary"),
+                ("magma_hurt({_v}, 20, {_p})", "ultimate"),
+            ]),
+            ("06_brine_cutlass.sk", [
+                ("magma_hurt(loop-value-2, 8, player)", "primary"),
+                ("magma_hurt(loop-value-2, 9, player)", "secondary"),
+                ("magma_hurt({_v}, 20, {_p})", "ultimate"),
+            ]),
+        ]
+        for sname, entries in dmg_spec:
+            t = texts[sname]
+            for call, label in entries:
+                if call not in t:
+                    fail("%s: the %s damage call %r is missing" % (sname, label, call))
+            # no literal amount may be smaller than 8 hearts any more
+            for m in re.finditer(r"magma_hurt\([^,]+,\s*([0-9]+)\s*,", t):
+                if int(m.group(1)) < 8:
+                    fail("%s: a damage amount of %s hearts is too low"
+                         % (sname, m.group(1)))
+        # the Gale Rapier ramps its three thrusts up to 11 hearts
+        if "set {_dmg} to ({_step} * 3) + 2" not in texts["02_gale_rapier (1).sk"]:
+            fail("02_gale_rapier (1).sk: the three thrust damage ramp "
+                 "5 / 8 / 11 hearts is missing")
+
+        # --- complete cleanup of the cutscene props ------------------------
+        for sname in SCRIPT_SET[1:]:
+            t = texts[sname]
+            if "mc_props_set(" not in t:
+                fail("%s: the ultimate does not register its cutscene props, "
+                     "an interrupted cutscene would leave models behind" % sname)
 
         # --- cleanup uses "victim", never a bare "player" ------------------
         for sname in SCRIPT_SET[1:]:
@@ -541,8 +643,10 @@ def main(argv):
                     break
 
         if nonlocal_ok[0]:
-            print("  [ok] cooldowns, magma angle, models, Shift+F, attacker aware")
-            print("       damage, victim based cleanup and scan free animation loops")
+            print("  [ok] cooldowns, magma angle, 29 part models, Shift+F,")
+            print("       armour proof attacker aware damage, the damage table,")
+            print("       cutscene prop cleanup, victim based cleanup and scan")
+            print("       free animation loops")
         else:
             print()
             print("RESULT: FAILED (strict)")

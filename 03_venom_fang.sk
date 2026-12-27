@@ -16,6 +16,10 @@
 #          Venom Fang did not load at all. magma_implode() now lives in the
 #          shared core library (00_tokira_shared.sk) and this file parses
 #          correctly.
+#  MODEL  : the Venom Fang is a REAL 3D MODEL again - 29 native block
+#          displays that form a curved, barbed fang with a glowing venom
+#          edge, the same technique the Magma Cleaver uses.  It is built,
+#          posed, moved and removed with native display expressions only.
 #  PERF   : geyser/crescent/aura effects run fewer, bigger steps (every SkBee
 #          call is one packet, so the number of CALLS is what costs time).
 #  PERF   : the crescent wave now scans entities ONCE instead of once per step.
@@ -63,6 +67,17 @@ function venom_splash(l: location, n: number):
     make {_n} of dust using dustOption(rgb(140, 0, 200), 2.5) at {_l} with offset vector(0.6, 0.5, 0.6)
     if {_n} >= 5:
         make 4 of happy_villager at {_l} with offset vector(0.5, 0.5, 0.5) with extra 0.05
+
+# The venom trail of the fang - slime and spores along the blade axis.
+function venom_trail(root: location, yaw: number, pitch: number, n: number):
+    set {_tip} to magma_tip({_root}, {_yaw}, {_pitch}, 2.3)
+    set {_mid} to magma_tip({_root}, {_yaw}, {_pitch}, 1.2)
+    make {_n} of item_slime at {_tip} with offset vector(0.08, 0.08, 0.08)
+    make {_n} of sneeze at {_tip} with offset vector(0.06, 0.06, 0.06) with extra 0.02
+    make 2 of dust using dustOption(rgb(140, 0, 200), 1.8) at {_tip}
+    make 1 of warped_spore at {_mid}
+    if {_n} >= 8:
+        make 1 of sweep_attack at {_tip}
 
 # 12 steps instead of 24 and 4 calls per step instead of 10.
 function venom_geyser(l: location, t: number):
@@ -144,13 +159,63 @@ every 1 second:
                     venom_clear_pool({_pid})
                     remove {_pid} from {venom.pools::*}
 
-# ---------------- ABILITY 3D MODEL (native blade display) ----------------
+# ---------------- ABILITY 3D MODEL (29 part native voxel rig) ----------------
+#
+#  The Venom Fang is a curved, barbed fang:
+#    * a dark sculk grip with purple wraps and a sculk pommel
+#    * a wide organic guard with lime barbs
+#    * a blade that curves upwards towards a glowing sea lantern point
+#    * a dark venom channel and glowing lime rails on both faces
+#    * white bone fangs and a dripping magenta poison ridge
+#
+#  RIG SPACE: the root is the pivot (the grip), the blade points along the
+#  rig's own local +Z axis, the blade is thin in X and tall in Y - exactly
+#  like the Magma Cleaver, so the rails sit on the edges of the blade.
+function venom_build_rig(root: location, yaw: number, pitch: number, sc: number) :: entities:
+    # 1. Grip & pommel
+    set {_m::1} to mc_block_part({_root}, {_yaw}, {_pitch}, sculk, 0, 0, -1.26, 0.26, 0.26, 0.26, {_sc})
+    set {_m::2} to mc_block_part({_root}, {_yaw}, {_pitch}, purple_concrete, 0, 0, -1.10, 0.18, 0.18, 0.12, {_sc})
+    set {_m::3} to mc_block_part({_root}, {_yaw}, {_pitch}, dark_prismarine, 0, 0, -0.74, 0.20, 0.20, 0.62, {_sc})
+    set {_m::4} to mc_block_part({_root}, {_yaw}, {_pitch}, purple_concrete, 0, 0, -0.94, 0.23, 0.23, 0.09, {_sc})
+    set {_m::5} to mc_block_part({_root}, {_yaw}, {_pitch}, purple_concrete, 0, 0, -0.54, 0.23, 0.23, 0.09, {_sc})
+    set {_m::6} to mc_block_part({_root}, {_yaw}, {_pitch}, sculk, 0, 0, -0.40, 0.24, 0.24, 0.16, {_sc})
 
-# The blade of the fang.
-function venom_sword(l: location, look: location, angle: number) :: entity:
-    set {_d} to mc_sword_display({_l}, {_look})
-    magma_pose({_d}, {_angle}, 0 ticks, 0)
-    return {_d}
+    # 2. Barbed guard
+    set {_m::7} to mc_block_part({_root}, {_yaw}, {_pitch}, sculk, 0, 0, -0.22, 0.26, 0.30, 0.22, {_sc})
+    set {_m::8} to mc_block_part({_root}, {_yaw}, {_pitch}, green_concrete, 0, 0.22, -0.18, 0.16, 0.26, 0.16, {_sc})
+    set {_m::9} to mc_block_part({_root}, {_yaw}, {_pitch}, green_concrete, 0, -0.22, -0.18, 0.16, 0.26, 0.16, {_sc})
+    set {_m::10} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0, 0.38, -0.12, 0.12, 0.16, 0.14, {_sc})
+    set {_m::11} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0, -0.38, -0.12, 0.12, 0.16, 0.14, {_sc})
+
+    # 3. The blade - it curves upwards towards the point
+    set {_m::12} to mc_block_part({_root}, {_yaw}, {_pitch}, sculk, 0, 0, 0.16, 0.22, 0.40, 0.34, {_sc})
+    set {_m::13} to mc_block_part({_root}, {_yaw}, {_pitch}, magenta_concrete, 0, 0, 0.16, 0.24, 0.42, 0.08, {_sc})
+    set {_m::14} to mc_block_part({_root}, {_yaw}, {_pitch}, green_concrete, 0, 0, 0.56, 0.18, 0.38, 0.44, {_sc})
+    set {_m::15} to mc_block_part({_root}, {_yaw}, {_pitch}, green_concrete, 0, 0.05, 0.98, 0.17, 0.34, 0.40, {_sc})
+    set {_m::16} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0, 0.12, 1.36, 0.16, 0.28, 0.38, {_sc})
+    set {_m::17} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0, 0.20, 1.70, 0.14, 0.22, 0.32, {_sc})
+    set {_m::18} to mc_block_part({_root}, {_yaw}, {_pitch}, sea_lantern, 0, 0.26, 1.96, 0.11, 0.16, 0.24, {_sc})
+    set {_m::19} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0, 0.30, 2.14, 0.08, 0.11, 0.16, {_sc})
+
+    # 4. Dark venom channel on both faces
+    set {_m::20} to mc_block_part({_root}, {_yaw}, {_pitch}, sculk, 0.095, 0, 0.80, 0.03, 0.12, 1.20, {_sc})
+    set {_m::21} to mc_block_part({_root}, {_yaw}, {_pitch}, sculk, -0.095, 0, 0.80, 0.03, 0.12, 1.20, {_sc})
+
+    # 5. Glowing venom rails
+    set {_m::22} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0.095, 0.19, 0.60, 0.05, 0.06, 0.50, {_sc})
+    set {_m::23} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0.095, -0.19, 0.60, 0.05, 0.06, 0.50, {_sc})
+    set {_m::24} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0.09, 0.16, 1.20, 0.05, 0.06, 0.44, {_sc})
+    set {_m::25} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0.09, -0.16, 1.20, 0.05, 0.06, 0.44, {_sc})
+
+    # 6. Bone fangs
+    set {_m::26} to mc_block_part({_root}, {_yaw}, {_pitch}, white_concrete, -0.17, -0.13, 0.30, 0.10, 0.10, 0.32, {_sc})
+    set {_m::27} to mc_block_part({_root}, {_yaw}, {_pitch}, white_concrete, 0.17, -0.13, 0.30, 0.10, 0.10, 0.32, {_sc})
+
+    # 7. Dripping poison ridge & tip glow
+    set {_m::28} to mc_block_part({_root}, {_yaw}, {_pitch}, magenta_concrete, 0, -0.19, 1.00, 0.08, 0.07, 0.40, {_sc})
+    set {_m::29} to mc_block_part({_root}, {_yaw}, {_pitch}, sea_lantern, 0, 0.33, 2.24, 0.06, 0.08, 0.12, {_sc})
+
+    return {_m::*}
 
 # ---------------- PRIMARY: ACID GLOB ----------------
 
@@ -171,17 +236,20 @@ on left click:
     set {_f} to magma_forward({_o})
 
     # ===== T=0: Charge starts =====
-    # The blade model materialises and follows the player during the charge.
-    set {_sword} to venom_sword({_o} ~ vector(0, 1.3, 0), {_o} ~ vector(0, 1.3, 0), -40)
-    mc_rig_set(player, {_sword})
+    # The blade model materialises raised over the shoulder and glows while
+    # the poison is charging up.
+    set {_root} to {_o} ~ vector(0, 1.4, 0) ~ ({_f} * 0.7)
+    set {_rig::*} to venom_build_rig({_root}, yaw of {_o}, -150, 1.0)
+    mc_rig_set(player, {_rig::*})
+    wait 1 tick
     play sound "entity.breeze.idle_air" with volume 0.8 with pitch 1.0 at {_o}
     play sound "block.brewing_stand.brew" with volume 0.5 with pitch 1.5 at {_o} ~ vector(0, 1.3, 0)
 
-    # The charge phase lasts 13 ticks - the blade model follows the player
-    # during that time (magma_follow blocks for exactly that long).
-    magma_follow({_sword}, player, 13)
+    # The charge phase lasts 13 ticks - the rig follows the player during
+    # that time (magma_rig_follow blocks for exactly that long).
+    magma_rig_follow({_rig::*}, player, 13, -150)
 
-    # ===== T=13: Charge completes =====
+    # ===== T=14: Charge completes =====
     play sound "item.bottle.fill_dragonbreath" with volume 1.2 with pitch 0.8 at {_o} ~ vector(0, 1.3, 0)
     play sound "block.brewing_stand.brew" with volume 1.0 with pitch 0.5 at {_o} ~ vector(0, 1.3, 0)
     play sound "block.respawn_anchor.charge" with volume 0.8 with pitch 1.4 at {_o} ~ vector(0, 1.3, 0)
@@ -191,26 +259,45 @@ on left click:
 
     wait 2 ticks
 
-    # ===== T=15: First swing =====
+    # ===== T=16: First swing (left arm sweep) =====
     set velocity of player to vector((x of {_f}) * 0.6, 0.25, (z of {_f}) * 0.6)
     magma_kick(player, -7)
-    magma_pose({_sword}, 45, 2 ticks, 0)
-    play sound "entity.player.attack.sweep" with volume 1.5 with pitch 1.0 at {_o}
+    set {_swing} to 0
+    loop 4 times:
+        add 1 to {_swing}
+        set {_ang} to -150 + ({_swing} * 51.25)
+        set {_o} to location of player
+        set {_f} to magma_forward({_o})
+        set {_yaw} to yaw of {_o}
+        set {_root} to {_o} ~ vector(0, 1.45, 0) ~ ({_f} * (1.1 + ({_swing} * 0.35)))
+        mc_rig_move({_rig::*}, {_root}, {_yaw}, {_ang})
+        venom_trail({_root}, {_yaw}, {_ang}, 7)
+        play sound "entity.player.attack.sweep" with volume 1.5 with pitch (1.2 - ({_swing} * 0.05)) at {_o}
+        wait 1 tick
     play sound "entity.breeze.shoot" with volume 1.2 with pitch 1.2 at {_o}
     magma_arc({_o}, {_f}, -50, 45)
 
-    wait 2 ticks
+    wait 1 tick
 
-    # ===== T=17: Second swing (heavier) =====
+    # ===== T=21: Second swing (right hand flick, heavier) =====
     magma_kick(player, 7)
-    magma_pose({_sword}, 135, 2 ticks, 0)
-    play sound "entity.player.attack.sweep" with volume 1.5 with pitch 0.85 at {_o}
-    play sound "entity.breeze.shoot" with volume 1.2 with pitch 1.0 at {_o}
+    set {_swing} to 0
+    loop 3 times:
+        add 1 to {_swing}
+        set {_ang} to 55 - ({_swing} * 30)
+        set {_o} to location of player
+        set {_f} to magma_forward({_o})
+        set {_yaw} to yaw of {_o}
+        set {_root} to {_o} ~ vector(0, 1.35, 0) ~ ({_f} * (2.2 + ({_swing} * 0.2)))
+        mc_rig_move({_rig::*}, {_root}, {_yaw}, {_ang})
+        venom_trail({_root}, {_yaw}, {_ang}, 10)
+        play sound "entity.player.attack.sweep" with volume 1.5 with pitch (0.9 + ({_swing} * 0.08)) at {_o}
+        wait 1 tick
     play sound "entity.slime.attack" with volume 1.5 with pitch 0.7 at {_o}
     play sound "entity.spider.hiss" with volume 1.2 with pitch 1.2 at {_o}
     magma_arc({_o}, {_f}, 45, 135)
 
-    # ===== T=17-26: Crescents fly out =====
+    # ===== T=24-33: Crescents fly out =====
     # ONE entity scan for the whole wave instead of one scan per crescent.
     set {_targets::*} to all living entities in radius 14 around {_o}
     loop 9 times:
@@ -228,7 +315,7 @@ on left click:
                         if magma_valid(player, loop-value-2) is true:
                             if magma_cone({_o}, {_f}, loop-value-2) is true:
                                 set {_done::%uuid of loop-value-2%} to true
-                                magma_hurt(loop-value-2, 6, player)
+                                magma_hurt(loop-value-2, 12, player)
                                 ignite loop-value-2 for 3 seconds
                                 magma_boom(location of loop-value-2, 2)
                                 play sound "item.splash_potion.break" with volume 1.8 with pitch 0.9 at location of loop-value-2
@@ -268,11 +355,13 @@ on right click:
     set {cd.sec.%uuid of player%.venom_fang} to now + 14 seconds
 
     set {_o} to location of player
+    set {_f} to magma_forward({_o})
 
     # The blade model rises with the user and spins during the wind-up.
-    set {_sword} to venom_sword({_o} ~ vector(0, 1.3, 0), {_o} ~ vector(0, 1.3, 0), 0)
-    mc_rig_set(player, {_sword})
-    magma_follow({_sword}, player, 16)
+    set {_root} to {_o} ~ vector(0, 1.4, 0) ~ ({_f} * 1.5)
+    set {_rig::*} to venom_build_rig({_root}, yaw of {_o}, -20, 1.0)
+    mc_rig_set(player, {_rig::*})
+    wait 1 tick
 
     # ===== T=0: Wind-up (sword rises) =====
     play sound "entity.breeze.idle_air" with volume 1.5 with pitch 0.8 at {_o}
@@ -282,28 +371,23 @@ on right click:
 
     venom_splash({_o} ~ vector(0, 0.5, 0), 6)
 
-    # ===== Spin wind-up (T=16-24): 4 quadrant rotations =====
-    magma_pose({_sword}, 90, 2 ticks, 0)
-    play sound "entity.player.attack.sweep" with volume 1.2 with pitch 0.9 at {_o}
-    play sound "entity.breeze.shoot" with volume 1.0 with pitch 1.2 at {_o}
-    wait 2 ticks
+    # ===== Spin wind-up: a full 360 degree spin of the blade =====
+    set {_spin} to 0
+    loop 4 times:
+        add 1 to {_spin}
+        set {_ang} to {_spin} * 90
+        set {_o} to location of player
+        set {_f} to magma_forward({_o})
+        set {_yaw} to yaw of {_o}
+        set {_syaw} to {_yaw} + {_ang}
+        set {_root} to {_o} ~ vector(0, 1.35, 0) ~ ({_f} * 1.5)
+        mc_rig_move({_rig::*}, {_root}, {_syaw}, -20)
+        venom_trail({_root}, {_syaw}, -20, 8)
+        play sound "entity.player.attack.sweep" with volume 1.2 with pitch (0.9 + ({_spin} * 0.1)) at {_o}
+        play sound "entity.breeze.shoot" with volume 1.0 with pitch (1.2 + ({_spin} * 0.1)) at {_o}
+        wait 2 ticks
 
-    magma_pose({_sword}, 180, 2 ticks, 0)
-    play sound "entity.player.attack.sweep" with volume 1.2 with pitch 1.0 at {_o}
-    play sound "entity.breeze.shoot" with volume 1.0 with pitch 1.3 at {_o}
-    wait 2 ticks
-
-    magma_pose({_sword}, 270, 2 ticks, 0)
-    play sound "entity.player.attack.sweep" with volume 1.2 with pitch 1.1 at {_o}
-    play sound "entity.breeze.shoot" with volume 1.0 with pitch 1.4 at {_o}
-    wait 2 ticks
-
-    magma_pose({_sword}, 360, 2 ticks, 0)
-    play sound "entity.player.attack.sweep" with volume 1.4 with pitch 1.2 at {_o}
-    play sound "entity.breeze.shoot" with volume 1.2 with pitch 1.5 at {_o}
-    wait 2 ticks
-
-    # ===== T=24: Spore wave release =====
+    # ===== T=9: Spore wave release =====
     play sound "entity.breeze.wind_burst" with volume 2.5 with pitch 0.7 at {_o}
     play sound "block.bubble_column.whirlpool_inside" with volume 1.8 with pitch 0.8 at {_o}
     play sound "entity.witch.celebrate" with volume 1.5 with pitch 0.9 at {_o}
@@ -335,7 +419,7 @@ on right click:
             if magma_valid(player, loop-value) is true:
                 apply poison 2 to loop-value for 4 seconds
                 apply nausea 1 to loop-value for 3 seconds
-                magma_hurt(loop-value, 5, player)
+                magma_hurt(loop-value, 10, player)
                 play sound "item.splash_potion.break" with volume 1.5 with pitch 1.0 at location of loop-value
                 play sound "entity.slime.attack" with volume 1.2 with pitch 0.8 at location of loop-value
                 play sound "entity.spider.hiss" with volume 1.0 with pitch 1.3 at location of loop-value
@@ -460,12 +544,16 @@ function venom_ult(p: player, v: player):
     set {_cam} to magma_display({_camloc}, {_c} ~ vector(0, 1, 0))
     set {_ap::*} to magma_puppet({_front}, {_c}, {_p}, minecraft:green_stained_glass)
     set {_vp::*} to magma_puppet({_c}, {_front}, {_v}, minecraft:lime_stained_glass)
-    # The blade model takes part in the cutscene.
-    set {_sword} to venom_sword({_front} ~ vector(0, 1.2, 0), {_c} ~ vector(0, 1.2, 0), 150)
+    # The 29 part Venom Fang takes part in the cutscene.
+    set {_sroot} to magma_rel({_front}, {_f}, 0.7, 0, 1.25)
+    set {_sward::*} to venom_build_rig({_sroot}, yaw of {_f}, -150, 1.05)
     set {_props::*} to {_cam}
     add {_ap::*} to {_props::*}
     add {_vp::*} to {_props::*}
-    add {_sword} to {_props::*}
+    add {_sward::*} to {_props::*}
+    # Registered so that an interrupted cutscene (quit / death) still removes
+    # the camera, the puppets and the sword rig.
+    mc_props_set({_id}, {_props::*})
 
     set gamemode of {_p} to spectator
     set gamemode of {_v} to spectator
@@ -543,8 +631,14 @@ function venom_ult(p: player, v: player):
     wait 2 ticks
 
     # First slash - right to left
-    magma_pose({_sword}, 45, 2 ticks, 0)
-    wait 2 ticks
+    set {_swing} to 0
+    loop 4 times:
+        add 1 to {_swing}
+        set {_ang} to -150 + ({_swing} * 48.75)
+        set {_sr} to magma_rel({_behind}, {_f}, -0.4, 0, 1.2)
+        mc_rig_move({_sward::*}, {_sr}, yaw of {_f}, {_ang})
+        venom_trail({_sr}, yaw of {_f}, {_ang}, 8)
+        wait 1 tick
     venom_crescent({_behind}, {_f}, 1.5)
     play sound "entity.player.attack.sweep" with volume 2.5 with pitch 0.6 at {_c}
     play sound "entity.breeze.shoot" with volume 2.0 with pitch 1.4 at {_c}
@@ -552,8 +646,14 @@ function venom_ult(p: player, v: player):
     wait 2 ticks
 
     # Second slash - left to right
-    magma_pose({_sword}, 135, 2 ticks, 0)
-    wait 2 ticks
+    set {_swing} to 0
+    loop 4 times:
+        add 1 to {_swing}
+        set {_ang} to 45 + ({_swing} * 22.5)
+        set {_sr} to magma_rel({_behind}, {_f}, -0.4, 0, 1.2)
+        mc_rig_move({_sward::*}, {_sr}, yaw of {_f}, {_ang})
+        venom_trail({_sr}, yaw of {_f}, {_ang}, 8)
+        wait 1 tick
     venom_crescent({_behind}, {_f}, 1.5)
     play sound "entity.player.attack.sweep" with volume 2.5 with pitch 0.8 at {_c}
     play sound "entity.breeze.shoot" with volume 2.0 with pitch 1.6 at {_c}
@@ -628,7 +728,7 @@ function venom_ult(p: player, v: player):
 
     if {_finish} is true:
         wait 1 tick
-        magma_hurt({_v}, 10, {_p})
+        magma_hurt({_v}, 20, {_p})
         apply poison 2 to {_v} for 5 seconds
         apply nausea 1 to {_v} for 3 seconds
         set velocity of {_v} to vector((x of {_f}) * 0.5, 0.8, (z of {_f}) * 0.5)

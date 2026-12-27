@@ -291,7 +291,7 @@ on left click:
                         if magma_valid(player, loop-value-2) is true:
                             if magma_cone({_o}, {_f}, loop-value-2) is true:
                                 set {_done::%uuid of loop-value-2%} to true
-                                magma_hurt(loop-value-2, 4, player)
+                                magma_hurt(loop-value-2, 8, player)
                                 set velocity of loop-value-2 to vector((x of {_f}) * 1.15, 0.38, (z of {_f}) * 1.15)
                                 brine_splash(location of loop-value-2, 6)
                                 brine_bubble_burst(location of loop-value-2, 4)
@@ -371,7 +371,7 @@ on right click:
                         if magma_valid(player, loop-value-2) is true:
                             if magma_cone({_o}, {_sf}, loop-value-2) is true:
                                 set {_done::%uuid of loop-value-2%} to true
-                                magma_hurt(loop-value-2, 5, player)
+                                magma_hurt(loop-value-2, 9, player)
                                 apply slowness 2 to loop-value-2 for 4 seconds
                                 set {_rel} to vector from {_o} to location of loop-value-2
                                 set {_nx} to x of {_rel}
@@ -516,6 +516,9 @@ function brine_ult(p: player, v: player):
     set {_sward::*} to brine_build_rig({_sroot}, yaw of {_sroot}, 10, 0, 1.0)
 
     set {_props::*} to {_cam}, {_ap::*}, {_vp::*}, {_sward::*}
+    # Registered so that an interrupted cutscene (quit / death) still removes
+    # the camera, the puppets and the sword rig.
+    mc_props_set({_id}, {_props::*})
 
     set gamemode of {_p} to spectator
     set gamemode of {_v} to spectator
@@ -647,7 +650,7 @@ function brine_ult(p: player, v: player):
 
     if {_finish} is true:
         wait 1 tick
-        magma_hurt({_v}, 12, {_p})
+        magma_hurt({_v}, 20, {_p})
         apply slowness 2 to {_v} for 4 seconds
         set velocity of {_v} to vector((x of {_f}) * 0.6, 1.0, (z of {_f}) * 0.6)
         brine_splash(location of {_v}, 12)

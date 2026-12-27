@@ -8,10 +8,10 @@ partial reload breaks the whole set.
 
 | File | Contents |
 |---|---|
-| `00_tokira_shared.sk` | the shared core library - 33 helpers (vector maths, VFX, display models, cutscene camera rig, damage, cleanup) **plus** `tokira_ult_gate()` and `tokira_sword_id()` |
+| `00_tokira_shared.sk` | the shared core library - 39 helpers (vector maths, VFX, display models, block display rig primitives, cutscene camera rig, armour proof damage, cleanup) **plus** `tokira_ult_gate()` and `tokira_sword_id()` |
 | `01_magma_cleaver (2).sk` | Magma Cleaver (Common) - 29 part native block display rig |
-| `02_gale_rapier (1).sk` | Gale Rapier (Common) - native item display blade |
-| `03_venom_fang.sk` | Venom Fang (Common) - native item display blade, poison pools |
+| `02_gale_rapier (1).sk` | Gale Rapier (Common) - 29 part native block display rig |
+| `03_venom_fang.sk` | Venom Fang (Common) - 29 part native block display rig, poison pools |
 | `06_brine_cutlass.sk` | Brine Cutlass (Uncommon) - 29 part native block display rig |
 
 ### Why the shared library is its own file
@@ -97,8 +97,9 @@ currently be accepted. Use it to verify the ultimate path.
 | 4 | Ultimate whiffs | trigger it with nobody around, the miss cooldown (15 s) must be applied instead |
 | 5 | Cooldowns | Magma 5/12/45/15, Gale 5/13/45/15, Venom 6/14/50/15, Brine 6/15/55/15 s - confirm with `/tokira status <player>` |
 | 6 | Global ultimate lock | after a hit the lock blocks every ultimate for 30 s |
-| 7 | Models | the 29 part Magma / Brine rig appears during the ability, the Gale / Venom blade appears as an item display; nothing is left behind afterwards |
+| 7 | Models | the 29 part rig of the sword appears during the ability; nothing is left behind afterwards |
 | 8 | Damage | the victim dies with the attacker credited as the killer (`/damage` output / kill messages) |
+| 8a | Armour proof damage | hit an armoured dummy (full diamond) and an unarmoured one: the hit must remove the **same** number of hearts in both cases (Magma primary = 12 hearts, Gale ultimate = 24 hearts, Venom ultimate = 20 hearts, Brine ultimate = 20 hearts) |
 | 9 | Cleanup | after an ability, a disconnect, a death and a reload no display entity with the metadata `tokira_model` is left (`/skript reload` and check for leftovers) |
 | 10 | TPS | the server stays at the same TPS with the ability running; no per-tick entity scan (`/spark` or the Paper timings) |
 | 11 | Magma angle | the overhead cleave starts at -140 deg and ends at +45 deg |
@@ -111,6 +112,9 @@ currently be accepted. Use it to verify the ultimate path.
 | `'x' is not a defined function` | a partial deploy or a partial reload | deploy all five files and run a full `/skript reload` |
 | a script silently does nothing | the file failed to parse | check the console for the parse error of that file |
 | the ultimate does not trigger | the player is not sneaking, the hotbar was swapped by another plugin, or a cooldown is still running | `/tokira status <player>` shows exactly which guard blocks it |
+| the script set does not load at all and the console mentions a damage source | the server runs Skript older than 2.12 - the custom damage source syntax needs Skript 2.12 and Paper 1.20.4+ | check `/skript version`, update Skript, then reload the whole set |
+| the abilities hit but the damage looks far too low | the damage went through `make <attacker> damage <victim> ...` instead of `magma_hurt()` - that path uses the vanilla `minecraft:player_attack` type, which armour reduces | use `magma_hurt(<victim>, <hearts>, <attacker>)` for every hit |
+| display entities are left behind after a cutscene | the cutscene props were never registered for cleanup | every ultimate calls `mc_props_set({_id}, {_props::*})` right after it creates the camera, the puppets and the sword rig |
 
 ## 5. Why "on swap hand items" is the real Shift+F
 
@@ -131,3 +135,29 @@ rearranges the hotbar.
 All four swords run their ultimate through the shared `tokira_ult_gate()`
 helper in `00_tokira_shared.sk`, so the guards (cutscene / running aura / 30 s
 global lock / ultimate cooldown) are literally the same code for every sword.
+
+## 6. Damage and armour
+
+Every hit goes through `magma_hurt()` in `00_tokira_shared.sk`:
+
+```skript
+set {_src} to a custom damage source:
+    set the damage type to minecraft:generic
+    set the causing entity to {_p}
+    set the direct entity to {_p}
+    set the damage location to location of {_v}
+damage {_v} by {_amount} hearts using {_src}
+```
+
+`minecraft:generic` is in the vanilla `#minecraft:bypasses_armor` tag, so the
+raw amount lands on the target no matter how much armour it wears, while the
+causing and direct entity keep the attacker visible in the kill credit, the
+death message and the mob kill statistics.
+
+`make <attacker> damage <victim> by <n> hearts` must not be used for the
+abilities: Paper resolves that to the vanilla `minecraft:player_attack` damage
+type, which is **not** armour bypassing, so a full diamond set reduces every
+ability hit by 80%.
+
+This needs **Skript 2.12+** (custom damage source syntax) and **Paper
+1.20.4+** (`org.bukkit.damage.DamageSource`).

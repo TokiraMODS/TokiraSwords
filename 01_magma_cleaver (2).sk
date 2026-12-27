@@ -115,26 +115,10 @@ function magma_aura(l: location, t: number):
 # =============================================================================
 
 # One voxel of a sword: a block display with its own offset and size.
+# The primitive itself lives in the shared core (mc_block_part), so every
+# sword rig is built with exactly the same code.
 function mc_voxel(root: location, yaw: number, pitch: number, bd: blockdata, cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, sc: number) :: entity:
-    set {_fsx} to {_sx} * {_sc}
-    set {_fsy} to {_sy} * {_sc}
-    set {_fsz} to {_sz} * {_sc}
-    set {_tx} to ({_cx} * {_sc}) - (0.5 * {_fsx})
-    set {_ty} to ({_cy} * {_sc}) - (0.5 * {_fsy})
-    set {_tz} to ({_cz} * {_sc}) - (0.5 * {_fsz})
-
-    set {_loc} to location(x-coordinate of {_root}, y-coordinate of {_root}, z-coordinate of {_root}, world of {_root}, {_yaw}, {_pitch})
-    spawn a block display at {_loc}
-    set {_d} to last spawned entity
-    set metadata "tokira_model" of {_d} to true
-    set block data of {_d} to {_bd}
-    set transformation translation of {_d} to vector({_tx}, {_ty}, {_tz})
-    set transformation scale of {_d} to vector({_fsx}, {_fsy}, {_fsz})
-    set display view range of {_d} to 8
-    set block light override of {_d} to 15
-    set sky light override of {_d} to 15
-    set teleport duration of {_d} to 1 tick
-    return {_d}
+    return mc_block_part({_root}, {_yaw}, {_pitch}, {_bd}, {_cx}, {_cy}, {_cz}, {_sx}, {_sy}, {_sz}, {_sc})
 
 
 # The 29 part Magma Cleaver.
@@ -260,7 +244,7 @@ on left click:
                         if magma_valid(player, loop-value-2) is true:
                             if magma_cone({_o}, {_f}, loop-value-2) is true:
                                 set {_done::%uuid of loop-value-2%} to true
-                                magma_hurt(loop-value-2, 6, player)
+                                magma_hurt(loop-value-2, 12, player)
                                 ignite loop-value-2 for 3 seconds
                                 magma_boom(location of loop-value-2, 2)
                                 play sound "item.firecharge.use" with volume 1.8 with pitch 0.9 at location of loop-value-2
@@ -336,7 +320,7 @@ on right click:
         if loop-value is valid:
             if magma_valid(player, loop-value) is true:
                 set {_v} to vector from {_o} to location of loop-value
-                magma_hurt(loop-value, 5, player)
+                magma_hurt(loop-value, 10, player)
                 ignite loop-value for 3 seconds
                 set velocity of loop-value to vector((x of {_v}) * 0.15, 0.9, (z of {_v}) * 0.15)
                 play sound "item.firecharge.use" with volume 1.6 with pitch 0.9 at location of loop-value
@@ -450,6 +434,9 @@ function magma_ult(p: player, v: player):
     add {_ap::*} to {_props::*}
     add {_vp::*} to {_props::*}
     add {_sward::*} to {_props::*}
+    # Registered so that an interrupted cutscene (quit / death) still removes
+    # the camera, the puppets and the sword rig.
+    mc_props_set({_id}, {_props::*})
 
     set gamemode of {_p} to spectator
     set gamemode of {_v} to spectator
@@ -535,7 +522,7 @@ function magma_ult(p: player, v: player):
 
     if {_finish} is true:
         wait 1 tick
-        magma_hurt({_v}, 12, {_p})
+        magma_hurt({_v}, 24, {_p})
         ignite {_v} for 5 seconds
         set velocity of {_v} to vector((x of {_f}) * 0.7, 0.8, (z of {_f}) * 0.7)
         magma_boom(location of {_v}, 5)

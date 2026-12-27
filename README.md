@@ -1,21 +1,54 @@
 # TokiraSwords
 
 Skript ability scripts for the four Tokira swords on a Paper 26.3 server
-(Skript 2.10+, SkBee, PacketEvents, DisplayEntityUtils).
+(Skript **2.12+**, SkBee, PacketEvents, DisplayEntityUtils).
 
 | File | Sword | Tier | Model | Cooldowns (primary / secondary / ultimate hit / ultimate miss) |
 |---|---|---|---|---|
 | `00_tokira_shared.sk` | *shared core library* | - | - | - |
 | `01_magma_cleaver (2).sk` | Magma Cleaver | Common | 29 native block displays | 5 / 12 / 45 / 15 s |
-| `02_gale_rapier (1).sk` | Gale Rapier | Common | native item display | 5 / 13 / 45 / 15 s |
-| `03_venom_fang.sk` | Venom Fang | Common | native item display | 6 / 14 / 50 / 15 s |
+| `02_gale_rapier (1).sk` | Gale Rapier | Common | 29 native block displays | 5 / 13 / 45 / 15 s |
+| `03_venom_fang.sk` | Venom Fang | Common | 29 native block displays | 6 / 14 / 50 / 15 s |
 | `06_brine_cutlass.sk` | Brine Cutlass | Uncommon | 29 native block displays | 6 / 15 / 55 / 15 s |
+
+Every sword shows a **real 3D model** while its ability runs: a rig of native
+block displays that is built, posed, moved and removed with native display
+expressions only - no `/summon`, no `/item` command spam, no entity selector
+scan. There is no floating sword while a weapon is merely equipped.
 
 ## Controls
 
 * **Shift + Left-Click** - primary ability
 * **Shift + Right-Click** - secondary ability
 * **Shift + F** - ultimate (5 s contact aura, then a cutscene on hit)
+
+## Damage
+
+All damage goes through the shared helper `magma_hurt()` in
+`00_tokira_shared.sk`. It builds an **explicit damage source** whose damage
+type is `minecraft:generic` and whose causing *and* direct entity are the
+attacker:
+
+* `minecraft:generic` is part of the vanilla `#minecraft:bypasses_armor` tag,
+  so **armour no longer reduces the hit**;
+* the attacker stays the causing/direct entity, so kill credit, the death
+  message, mob-kill statistics and anti-cheat still see the real attacker.
+
+`make <attacker> damage <victim> by <n> hearts` must **not** be used: Paper
+turns that into the vanilla `minecraft:player_attack` damage type, which is
+*not* armour bypassing - a full diamond set (20 armour points = 80% reduction)
+used to cut every ability down to a fifth.
+
+| Sword | Primary | Secondary | Ultimate |
+|---|---|---|---|
+| Magma Cleaver | 12 hearts | 10 hearts | 24 hearts |
+| Gale Rapier | 5 / 8 / 11 hearts (three thrusts) | 10 hearts | 24 hearts |
+| Venom Fang | 12 hearts | 10 hearts | 20 hearts |
+| Brine Cutlass | 8 hearts | 9 hearts | 20 hearts |
+
+One heart is two hit points, so the Magma Cleaver's primary hit removes 24 HP
+from an unarmoured target and exactly the same 24 HP from a target in full
+diamond armour.
 
 ## The five files are one unit
 
@@ -29,6 +62,13 @@ The shared helpers live in `00_tokira_shared.sk` so that no sword script
 provides a helper to another sword script. Filename order does not matter:
 upstream Skript registers every function signature (`preLoad()`) before it
 parses any body (`load()`).
+
+## Minimum server version
+
+The armour proof damage uses Skript's *custom damage source* syntax, which
+was added in **Skript 2.12** and needs `org.bukkit.damage.DamageSource`
+(Paper 1.20.4+). On an older Skript the shared core would not load at all -
+check `/skript version` before deploying.
 
 ## Tools
 
