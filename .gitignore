@@ -1,2 +1,6 @@
 # Local reference clones / scratch archives (never part of the sword scripts)
 .tmpdl/
+
+# Python bytecode
+__pycache__/
+*.pyc

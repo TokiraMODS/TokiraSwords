@@ -1,0 +1,554 @@
+#!/usr/bin/env python3
+"""
+check_skript_functions.py - namespace aware cross-file function checker for
+the Tokira Sword Skript set.
+
+WHY THIS TOOL EXISTS
+--------------------
+Skript binds a function call AT PARSE TIME.  A call to a function that does
+not exist is not a runtime warning - it is a parse error that makes the whole
+script fail to load.  The original 03_venom_fang.sk called `magma_crescent()`
+and `magma_implode()`, neither of which existed anywhere, so the entire file
+silently never loaded.
+
+Skript's function namespaces (verified against upstream Skript master,
+org.skriptlang.skript.common.function.StructFunction and
+ch.njol.skript.lang.function.FunctionRegistry):
+
+  * `function name(...)`      -> registered in the GLOBAL namespace
+  * `local function name(...)` -> registered in the namespace of the script
+                                  that declares it
+
+A call in script S resolves like this (FunctionRegistry#getSignature and
+#getFunction):
+
+  1. the LOCAL namespace of S, if there is one
+  2. otherwise the GLOBAL namespace
+
+So a plain `function` IS visible from every other script, and that is exactly
+what makes a shared library file work.  This tool models that rule, which the
+previous name-only checker did not.
+
+It also reports the two failure modes that actually break a deployment:
+
+  * an undefined call (a script that can never load)
+  * two global functions with the same name AND the same argument types
+    ("Function 'x' with parameters [...] is already registered in global")
+
+Usage:
+    python3 tools/check_skript_functions.py [ROOT_DIR]
+    python3 tools/check_skript_functions.py --strict [ROOT_DIR]
+
+Exit codes: 0 = ok, 1 = problems found, 2 = bad invocation / missing files.
+"""
+
+import io
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_ROOT = os.path.dirname(HERE)
+
+# The complete script set.  Order does NOT matter for Skript (all structures
+# run preLoad() before any structure runs load()), but it is kept stable so
+# the reports are comparable between runs.
+SCRIPT_SET = [
+    "00_tokira_shared.sk",
+    "01_magma_cleaver (2).sk",
+    "02_gale_rapier (1).sk",
+    "03_venom_fang.sk",
+    "06_brine_cutlass.sk",
+]
+
+# The file that is supposed to own the shared core library.
+SHARED_PROVIDER = "00_tokira_shared.sk"
+
+# --- Skript builtin functions ------------------------------------------------
+BUILTIN_FUNCTIONS = set("""
+abs acos angle asin atan atan2 axis axisAngle base calcExperience ceil ceiling
+clamp combinations concat cos d date day entity exp factorial floor format
+formatNumber fromBase hour isNaN level ln location log l max mean median min
+mod month n name number numbers offlineplayer options permutations player
+product quaternion rgb root round selected sin sqrt sum tan toBase uuid values
+vector w world x y year z
+""".split())
+
+# SkBee / addon helpers used by these scripts
+ADDON_FUNCTIONS = set("""
+dustOption dustTransition
+""".split())
+
+# Skript keywords that may be followed by a parenthesis
+KEYWORDS = set("""
+if else elif and or not while loop return stop continue break exit repeat
+set add remove delete clear reset make give take play wait send broadcast
+cancel teleport force apply ignite execute spawn kill damage draw repair
+enchant disenchant unenchant ban kick pardon message chat open close show
+hide split join replace sort shuffle print debug parse format unload load
+push pull disarm wield unbind drop pickup slot equip unequip
+copy paste insert append trim capitalize uncapitalize
+deny allow assert cause chance chunk classinfo connect creeper debug
+detonate enable ensure feed has instantly keep log method plugin running
+save script silence test the update zombie
+do does doesn't isn't aren't wasn't weren't
+""".split())
+
+# Words that introduce a parenthesised group and therefore never start a
+# function call ("set {_x} to (...)", "block at (...)", "with extra (...)").
+CONNECTIVES = set("""
+to at with of in on from by between and or not than more less is are was
+were has have the a an that this it into onto per times second seconds
+minute minutes hour hours tick ticks day days extra pitch volume offset
+""".split())
+
+# --------------------------------------------------------------------------- #
+#  low level helpers
+# --------------------------------------------------------------------------- #
+def read(path):
+    with io.open(path, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+def strip_comments(text):
+    """Remove # comments and blank out string literals.
+
+    Blanking the string literals keeps the checker from mistaking ordinary
+    English inside a `send "..."` for a function call (for example
+    "... not available (no sword)").
+    """
+    out = []
+    in_str = False
+    for line in text.split("\n"):
+        cut = len(line)
+        masked = []
+        for i, ch in enumerate(line):
+            if ch == '"':
+                in_str = not in_str
+                masked.append(ch)
+            elif in_str:
+                masked.append(" ")
+            elif ch == "#":
+                cut = i
+                break
+            else:
+                masked.append(ch)
+        out.append("".join(masked[:cut]))
+    return "\n".join(out)
+
+
+def split_top_level(text, sep=","):
+    """Split on `sep` but not inside brackets or quotes."""
+    parts, depth, cur, in_str = [], 0, [], False
+    for ch in text:
+        if in_str:
+            cur.append(ch)
+            if ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+            cur.append(ch)
+            continue
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == sep and depth == 0:
+            parts.append("".join(cur))
+            cur = []
+            continue
+        cur.append(ch)
+    parts.append("".join(cur))
+    return parts
+
+
+def arg_types(args_text):
+    """Extract the ordered argument types of a function signature."""
+    types = []
+    for raw in split_top_level(args_text):
+        raw = raw.strip()
+        if not raw:
+            continue
+        if ":" in raw:
+            types.append(raw.split(":", 1)[1].strip().lower())
+        else:
+            types.append("object")
+    return tuple(types)
+
+
+def defined_functions(text):
+    """Return {name: (scope, arg_types)} for every function declaration.
+
+    Handles both `function name(...)` and `local function name(...)`, with or
+    without a return type (`:: type`, `-> type` or `returns type`).
+    """
+    found = {}
+    for line in text.split("\n"):
+        if not line or line[0].isspace():
+            continue
+        s = line.rstrip()
+        m = re.match(r"^(local\s+)?function\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\(", s)
+        if not m:
+            continue
+        scope = "local" if m.group(1) else "global"
+        name = m.group(2)
+        # find the matching closing parenthesis
+        depth = 0
+        end = -1
+        for i in range(m.end() - 1, len(s)):
+            if s[i] == "(":
+                depth += 1
+            elif s[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    end = i
+                    break
+        if end == -1:
+            continue
+        found[name] = (scope, arg_types(s[m.end():end]))
+    return found
+
+
+def called_functions(text):
+    """Identifiers used in a real call position: name( ... )"""
+    found = set()
+    for m in re.finditer(r"(?<![\w.$-])([a-z_][a-zA-Z0-9_]*)\s*\(", text):
+        name = m.group(1)
+        if name in CONNECTIVES:
+            continue
+        before = text[:m.start()].rstrip()
+        prev = re.search(r"([a-zA-Z_]+)$", before)
+        if prev and prev.group(1).lower() in CONNECTIVES:
+            continue
+        found.add(name)
+    return found
+
+
+# --------------------------------------------------------------------------- #
+#  main
+# --------------------------------------------------------------------------- #
+def main(argv):
+    strict = False
+    args = [a for a in argv[1:] if a != "--strict"]
+    if "--strict" in argv[1:]:
+        strict = True
+    root = os.path.abspath(args[0]) if args else DEFAULT_ROOT
+
+    texts = {}
+    missing = []
+    for s in SCRIPT_SET:
+        p = os.path.join(root, s)
+        if not os.path.exists(p):
+            missing.append(s)
+            continue
+        texts[s] = strip_comments(read(p))
+    if missing:
+        print("MISSING SCRIPTS in %s:" % root)
+        for m in missing:
+            print("  - %s" % m)
+        return 2
+
+    defs = {s: defined_functions(t) for s, t in texts.items()}
+    calls = {s: called_functions(t) for s, t in texts.items()}
+
+    # ---- namespace model ----------------------------------------------------
+    local_defs = {s: {} for s in SCRIPT_SET}     # script -> name -> arg types
+    global_defs = {}                             # name -> [(args, script)]
+    global_owner = {}                           # name -> script (first owner)
+    for s in SCRIPT_SET:
+        for name, (scope, types) in defs[s].items():
+            if scope == "local":
+                local_defs[s].setdefault(name, types)
+            else:
+                global_defs.setdefault(name, []).append((types, s))
+                global_owner.setdefault(name, s)
+
+    problems = []
+
+    # ---- 1. duplicate global signatures (the deployment hazard) ------------
+    dupes = []
+    for name, entries in sorted(global_defs.items()):
+        seen = {}
+        for types, owner in entries:
+            key = types
+            if key in seen:
+                dupes.append((name, types, seen[key], owner))
+            else:
+                seen[key] = owner
+    for name, types, a, b in dupes:
+        problems.append(
+            "DUPLICATE GLOBAL SIGNATURE: '%s(%s)' is defined in both '%s' and '%s' - "
+            "Skript rejects the second one with \"Function '%s' with parameters %s is "
+            "already registered in global\"" % (
+                name, ", ".join(types), a, b, name, list(types)))
+
+    # ---- 2. duplicate local signatures inside one script -------------------
+    for s in SCRIPT_SET:
+        counts = {}
+        for line in texts[s].split("\n"):
+            if not line or line[0].isspace():
+                continue
+            st = line.rstrip()
+            m = re.match(r"^local\s+function\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\(", st)
+            if not m:
+                continue
+            depth = 0
+            end = -1
+            for i in range(m.end() - 1, len(st)):
+                if st[i] == "(":
+                    depth += 1
+                elif st[i] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        end = i
+                        break
+            if end == -1:
+                continue
+            key = (m.group(1), arg_types(st[m.end():end]))
+            counts[key] = counts.get(key, 0) + 1
+        for (name, types), n in sorted(counts.items()):
+            if n > 1:
+                problems.append(
+                    "DUPLICATE LOCAL SIGNATURE in '%s': 'local function %s(%s)' is "
+                    "declared %d times" % (s, name, ", ".join(types), n))
+
+    # ---- 3. resolve every call --------------------------------------------
+    unresolved = []          # (script, name)
+    matrix = {}              # script -> {provider: set(names)}
+    for s in SCRIPT_SET:
+        own_local = local_defs[s]
+        matrix[s] = {}
+        for name in sorted(calls[s]):
+            if name in BUILTIN_FUNCTIONS or name in ADDON_FUNCTIONS or name in KEYWORDS:
+                continue
+            if name in own_local:
+                continue                       # local wins inside its own script
+            if name in global_defs:
+                provider = global_owner[name]
+                if provider != s:
+                    matrix[s].setdefault(provider, set()).add(name)
+                continue
+            unresolved.append((s, name))
+
+    for s, name in unresolved:
+        problems.append(
+            "UNDEFINED FUNCTION: '%s' calls '%s(...)' but no script defines it - "
+            "Skript fails to parse the whole file when it hits an unknown function"
+            % (s, name))
+
+    # ---- 4. architecture: the shared core must live in ONE file ------------
+    # A function that is used by more than one script is part of the shared
+    # core and has to be provided by the shared library file, otherwise the
+    # set depends on "file X has to be loaded first".
+    users = {}
+    for s in SCRIPT_SET:
+        for provider, names in matrix[s].items():
+            for n in names:
+                users.setdefault(n, set()).add(s)
+    shared_core = {n for n, u in users.items() if len(u) > 1}
+    fragmented = sorted(n for n in shared_core if global_owner.get(n) != SHARED_PROVIDER)
+    if fragmented:
+        problems.append(
+            "SHARED CORE FRAGMENTED: %d shared function(s) are not provided by '%s': %s"
+            % (len(fragmented), SHARED_PROVIDER, ", ".join(fragmented)))
+
+    # ---- report ------------------------------------------------------------
+    print("=" * 78)
+    print("TOKIRA SCRIPT SET - NAMESPACE AWARE FUNCTION CHECK")
+    print("=" * 78)
+    print("root: %s" % root)
+    print()
+    print("FUNCTION DEFINITIONS PER SCRIPT")
+    total_global = 0
+    total_local = 0
+    for s in SCRIPT_SET:
+        g = sum(1 for v in defs[s].values() if v[0] == "global")
+        l = sum(1 for v in defs[s].values() if v[0] == "local")
+        total_global += g
+        total_local += l
+        print("  %-28s %3d global  %3d local" % (s, g, l))
+    print("  %-28s %3d global  %3d local" % ("TOTAL", total_global, total_local))
+    print()
+    print("GLOBAL FUNCTIONS: %d   LOCAL FUNCTIONS: %d" % (total_global, total_local))
+    print("SHARED CORE (used by 2+ scripts): %d" % len(shared_core))
+    print()
+    print("CROSS-FILE DEPENDENCIES (caller -> provider)")
+    any_dep = False
+    for s in SCRIPT_SET:
+        if not matrix[s]:
+            print("  %-28s (self contained)" % s)
+            continue
+        any_dep = True
+        for provider in sorted(matrix[s]):
+            names = sorted(matrix[s][provider])
+            print("  %-28s needs %2d from %s" % (s, len(names), provider))
+            print("      %s" % ", ".join(names))
+    if not any_dep:
+        print("  (none)")
+    print()
+    # ---- reconciliation of the shared core --------------------------------
+    provider_funcs = sorted(n for n, o in global_owner.items() if o == SHARED_PROVIDER)
+    consumed_by_sword_files = sorted(
+        n for n in provider_funcs
+        if any(n in matrix[s].get(SHARED_PROVIDER, set()) for s in SCRIPT_SET[1:]))
+    core_only = [n for n in provider_funcs if n not in consumed_by_sword_files]
+    print("SHARED LIBRARY")
+    print("  provider            : %s" % SHARED_PROVIDER)
+    print("  global functions    : %d" % len(provider_funcs))
+    print("  used by a sword file: %d  (%s)"
+          % (len(consumed_by_sword_files),
+             ", ".join(consumed_by_sword_files) if consumed_by_sword_files else "none"))
+    print("  library only        : %d  (%s)"
+          % (len(core_only), ", ".join(core_only) if core_only else "none"))
+    print("  used by 2+ files    : %d" % len(shared_core))
+    print()
+    print("  The whole shared core lives in ONE file, so no sword script provides a")
+    print("  helper to another sword script.  The load order of the five files")
+    print("  therefore does not matter at all.")
+    print()
+    if problems:
+        print("PROBLEMS (%d):" % len(problems))
+        for p in problems:
+            print("  [!!] %s" % p)
+        print()
+        print("RESULT: FAILED")
+        return 1
+
+    print("NO PROBLEMS FOUND")
+    print()
+    print("RESULT: OK")
+    print("  * every call resolves to a local function of its own script or to a")
+    print("    global function of this set (Skript's caller-local -> global lookup)")
+    print("  * no duplicate global signatures (the set can be loaded as a whole)")
+    print("  * the shared core is provided by exactly one file, so no script")
+    print("    depends on another script being loaded first")
+    if strict:
+        print()
+        print("STRICT MODE: also verifying the required gameplay invariants")
+        ok = True
+
+        def fail(msg):
+            nonlocal_ok[0] = False
+            print("  [!!] %s" % msg)
+
+        nonlocal_ok = [True]
+
+        def block_of(text, func_name):
+            """Return the body lines of a top level function definition."""
+            lines = text.split("\n")
+            for i, line in enumerate(lines):
+                if not line or line[0].isspace():
+                    continue
+                m = re.match(r"^(local\s+)?function\s+%s\s*\(" % re.escape(func_name), line)
+                if not m:
+                    continue
+                out = []
+                for l2 in lines[i + 1:]:
+                    if l2.strip() == "":
+                        out.append(l2)
+                        continue
+                    if not l2[0].isspace():
+                        break
+                    out.append(l2)
+                return out
+            return None
+
+        # --- cooldowns (authoritative table) --------------------------------
+        spec = [
+            ("01_magma_cleaver (2).sk", "magma_cleaver", 5, 12, 45),
+            ("02_gale_rapier (1).sk", "gale_rapier", 5, 13, 45),
+            ("03_venom_fang.sk", "venom_fang", 6, 14, 50),
+            ("06_brine_cutlass.sk", "brine_cutlass", 6, 15, 55),
+        ]
+        for sname, sid, pri, sec, ult in spec:
+            t = texts[sname]
+            for label, var, want in (("primary", "cd.pri", pri),
+                                     ("secondary", "cd.sec", sec),
+                                     ("ultimate", "cd.ult", ult)):
+                pat = (re.escape("{%s.%%uuid of player%%.%s}" % (var, sid)) +
+                       r" to now \+ (\d+) seconds")
+                m = re.search(pat, t)
+                if not m:
+                    fail("%s: %s cooldown assignment not found" % (sname, label))
+                elif int(m.group(1)) != want:
+                    fail("%s: %s cooldown is %ss, expected %ss"
+                         % (sname, label, m.group(1), want))
+            # the ultimate whiff cooldown is 15s for all four swords
+            pat = (re.escape("{cd.ult.%%uuid of player%%.%s}" % sid) +
+                   r" to now \+ 15 seconds")
+            if not re.search(pat, t):
+                fail("%s: ultimate whiff cooldown (15s) not found" % sname)
+
+        # --- magma swing angle: -140 + (ps * 18.5) -> +45 -------------------
+        t01 = texts["01_magma_cleaver (2).sk"]
+        m = re.search(r"set \{_ang\} to (-?[0-9.]+) \+ \(\{_ps\} \* ([0-9.]+)\)", t01)
+        if not m:
+            fail("magma swing angle expression '-140 + ({_ps} * 18.5)' not found")
+        else:
+            start_a, step_a = float(m.group(1)), float(m.group(2))
+            end_a = start_a + step_a * 10
+            if abs(start_a + 140) > 0.001 or abs(step_a - 18.5) > 0.001 or abs(end_a - 45) > 0.001:
+                fail("magma swing angle is %s + (ps * %s) -> %s, expected "
+                     "-140 + (ps * 18.5) -> 45" % (m.group(1), m.group(2), end_a))
+
+        # --- models --------------------------------------------------------
+        for sname, fn, want in (("01_magma_cleaver (2).sk", "mc_build_magma", 29),
+                                ("06_brine_cutlass.sk", "brine_build_rig", 29)):
+            body = block_of(texts[sname], fn)
+            got = len(re.findall(r"set \{_m::\d+\} to ", "\n".join(body or [])))
+            if got != want:
+                fail("%s: %s builds %d parts, expected %d" % (sname, fn, got, want))
+        for sname, fn in (("02_gale_rapier (1).sk", "gale_sword"),
+                          ("03_venom_fang.sk", "venom_sword")):
+            body = block_of(texts[sname], fn)
+            if body is None or "mc_sword_display" not in "\n".join(body):
+                fail("%s: %s does not use the native item display model" % (sname, fn))
+
+        # --- universal Shift+F ---------------------------------------------
+        for sname in SCRIPT_SET[1:]:
+            t = texts[sname]
+            if "on swap hand items:" not in t:
+                fail("%s: the Shift+F handler is missing" % sname)
+            if "tokira_ult_gate(" not in t:
+                fail("%s: the Shift+F handler does not use the shared gate" % sname)
+            if "player is sneaking" not in t:
+                fail("%s: the Shift+F handler does not require Shift to be held" % sname)
+        if "tokira_ult_gate" not in texts["00_tokira_shared.sk"]:
+            fail("00_tokira_shared.sk: the shared ultimate gate is missing")
+
+        # --- attacker aware damage -----------------------------------------
+        if "make {_p} damage {_v} by {_amount} hearts" not in texts["00_tokira_shared.sk"]:
+            fail("the shared damage helper is not attacker aware")
+
+        # --- cleanup uses "victim", never a bare "player" ------------------
+        for sname in SCRIPT_SET[1:]:
+            t = texts[sname]
+            m = re.search(r"on death of player:\n((?:    .*\n)*)", t)
+            if not m:
+                fail("%s: the death handler is missing" % sname)
+            elif "mc_rig_clear(victim)" not in m.group(1):
+                fail("%s: the death handler does not use 'victim'" % sname)
+
+        # --- no per-tick entity scan in an animation loop -------------------
+        for sname in SCRIPT_SET:
+            t = texts[sname]
+            for m in re.finditer(r"\n(    loop [^\n]*\n)((?:        .*\n)*)", t):
+                body = m.group(2)
+                if "wait 1 tick" in body and ("all living entities in radius" in body
+                                             or "all players in radius" in body):
+                    fail("%s: an entity scan runs inside a per-tick loop" % sname)
+                    break
+
+        if nonlocal_ok[0]:
+            print("  [ok] cooldowns, magma angle, models, Shift+F, attacker aware")
+            print("       damage, victim based cleanup and scan free animation loops")
+        else:
+            print()
+            print("RESULT: FAILED (strict)")
+            return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

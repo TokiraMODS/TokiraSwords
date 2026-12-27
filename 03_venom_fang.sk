@@ -4,14 +4,18 @@
 #  SYNTAX VERIFIED against Skript 2.10+ upstream sources (display expressions,
 #  quaternion/transformation API, entity-data spawn patterns, function parameter
 #  & return types) and SkBee's particle grammar.
-#  Requires : 01_magma_cleaver (shared core library)
+#  Requires : 00_tokira_shared.sk  (the shared core library)
+#             Deploy this file TOGETHER with 00_tokira_shared.sk and the other
+#             three sword files, then reload the WHOLE script set.  See the
+#             header of 00_tokira_shared.sk for the full set of rules.
 # =============================================================================
 #  BUGFIX + PERFORMANCE NOTES
 #  ---------------------------------------------------------------------------
 #  BUGFIX : the primary called magma_implode(), a function that never existed.
 #          Skript fails the WHOLE FILE when it hits an unknown function, so
 #          Venom Fang did not load at all. magma_implode() now lives in the
-#          core library (01) and this file parses correctly.
+#          shared core library (00_tokira_shared.sk) and this file parses
+#          correctly.
 #  PERF   : geyser/crescent/aura effects run fewer, bigger steps (every SkBee
 #          call is one packet, so the number of CALLS is what costs time).
 #  PERF   : the crescent wave now scans entities ONCE instead of once per step.
@@ -344,26 +348,31 @@ on right click:
     wait 6 ticks
     mc_rig_clear(player)
 
-# ---------------- ULTIMATE: VIPER'S PARALYSIS ----------------
+# ---------------- ULTIMATE: VIPER'S PARALYSIS  [ SHIFT + F ] ----------------
 
+#  THE SHIFT+F INPUT
+#  ---------------------------------------------------------------------------
+#  In vanilla Minecraft "F" is the SWAP-OFFHAND key and the server reports that
+#  key press as PlayerSwapHandItemsEvent, which Skript exposes as
+#  "on swap hand items".  "player is sneaking" means the Shift key is held.
+#  Together they are the true, universal Shift+F input - the same for every
+#  sword in this set.
+#  Skript's newer "on input key press" event cannot be used for this: the
+#  Bukkit PlayerInputEvent only carries the movement keys (forward, back, left,
+#  right, jump, sneak, sprint) - the F key is not part of the player input
+#  state at all (see the InputKey enum in org.skriptlang.skript.bukkit.input).
+#  "cancel event" stops the offhand from really being swapped, so Shift+F
+#  never rearranges the hotbar.
+#  The guards (cutscene / running aura / 30s global lock / ultimate cooldown)
+#  are shared with the other three swords through tokira_ult_gate() in
+#  00_tokira_shared.sk, so every sword behaves identically.
 on swap hand items:
     player is sneaking
     name of player's tool contains "Venom Fang"
     cancel event
-    if {in.cutscene.%uuid of player%} is true:
+    # Shared gate - identical guards for all four swords.
+    if tokira_ult_gate(player, "venom_fang") is false:
         stop
-    if {ult.aura.active.%uuid of player%} is true:
-        stop
-    if {ult.global.lock.%uuid of player%} is set:
-        if now is less than {ult.global.lock.%uuid of player%}:
-            set {_rem} to difference between now and {ult.global.lock.%uuid of player%}
-            send action bar "&cUltimates locked: &e%{_rem}%" to player
-            stop
-    if {cd.ult.%uuid of player%.venom_fang} is set:
-        if now is less than {cd.ult.%uuid of player%.venom_fang}:
-            set {_rem} to difference between now and {cd.ult.%uuid of player%.venom_fang}
-            send action bar "&cUltimate on cooldown: &e%{_rem}%" to player
-            stop
 
     set {ult.aura.active.%uuid of player%} to true
     set {_hit} to false

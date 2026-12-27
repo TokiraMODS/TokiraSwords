@@ -1,0 +1,529 @@
+# =============================================================================
+#  00 - TOKIRA SHARED CORE LIBRARY
+#  Platform : Paper 26.3 | Skript 2.10+ | SkBee | PacketEvents | DisplayEntityUtils
+#  SYNTAX VERIFIED against upstream Skript master sources.
+# =============================================================================
+#  WHY THIS FILE EXISTS
+#  ---------------------------------------------------------------------------
+#  The four sword scripts all need the same helpers (vector maths, display
+#  model handling, cutscene camera rig, damage, cooldowns, cleanup).  Those
+#  helpers used to live inside 01_magma_cleaver (2).sk, which meant:
+#    * a syntax error anywhere in file 01 unregistered its function
+#      signatures (Functions.unregisterFunction) and broke the calls in files
+#      02, 03 and 06 as well, and
+#    * the deployment implicitly depended on "file 01 must be present".
+#  They now live here, in a file of their own, so a problem in one sword file
+#  can never take the shared helpers of the other swords down with it.
+#
+#  ARCHITECTURE RULES  (do not break these)
+#  ---------------------------------------------------------------------------
+#  1) EVERY function in this file is declared with the PLAIN "function"
+#     keyword.  In upstream Skript a plain "function" is registered in the
+#     GLOBAL namespace, while "local function" is registered in the namespace
+#     of the script that declares it.  Global functions are visible from every
+#     script - that is the only reason a shared library works at all.
+#     (see org.skriptlang.skript.common.function.StructFunction and
+#      ch.njol.skript.lang.function.FunctionRegistry#getSignatures)
+#  2) NEVER declare a helper with the same name twice across the script set.
+#     Two global functions with the same name AND the same argument types are
+#     rejected: "Function 'x' with parameters [...] is already registered in
+#     global".  A "local function" may share a name with a global one, but the
+#     local one then shadows the global one inside its own script only.
+#  3) Filename order does NOT matter.  ScriptLoader loads every structure of
+#     every script through preLoad() (which registers the function SIGNATURES)
+#     before ANY structure goes through load() (which parses the bodies), so a
+#     call always finds its signature no matter which file is parsed first.
+#  4) Deploy this file TOGETHER with the four sword files and reload the WHOLE
+#     script set.  Reloading a single file invalidates the function
+#     references of the other files (Functions#unregisterFunction ->
+#     FunctionReference#invalidate), which is exactly how the old
+#     "magma_cmd is not defined" failure was produced.
+#  5) Use the leading "-" prefix (ScriptLoader.DISABLED_SCRIPT_PREFIX) to
+#     disable stale or duplicate copies of a script instead of deleting them,
+#     so the old version can still be re-enabled if something goes wrong.
+# =============================================================================
+
+# =============================================================================
+#  CORE HELPERS  (shared by every sword file - DO NOT RENAME)
+# =============================================================================
+
+function magma_forward(l: location) :: vector:
+    set {_flat} to location(x-coordinate of {_l}, y-coordinate of {_l}, z-coordinate of {_l}, world of {_l}, yaw of {_l}, 0)
+    set {_ahead} to location 1 meter in front of {_flat}
+    return vector from {_flat} to {_ahead}
+
+
+function magma_rel(base: location, f: vector, fd: number, rd: number, up: number) :: location:
+    set {_x} to ((x of {_f}) * {_fd}) - ((z of {_f}) * {_rd})
+    set {_z} to ((z of {_f}) * {_fd}) + ((x of {_f}) * {_rd})
+    return {_base} ~ vector({_x}, {_up}, {_z})
+
+
+function magma_valid(p: player, e: entity) :: boolean:
+    if {_e} is {_p}:
+        return false
+    if {_e} is an armor stand:
+        return false
+    if {_e} is a player:
+        if gamemode of {_e} is creative or spectator:
+            return false
+        if {in.cutscene.%uuid of {_e}%} is true:
+            return false
+    return true
+
+
+function magma_cone(o: location, f: vector, e: entity) :: boolean:
+    set {_v} to vector from {_o} to location of {_e}
+    set {_flat} to vector((x of {_v}), 0, (z of {_v}))
+    if angle between {_f} and {_flat} <= 65:
+        return true
+    return false
+
+
+# Damage: Skript's attacker aware damage effect.
+#   make <attacker> damage <victim> by <n> hearts
+# credits the attacker (Bukkit: Damageable.damage(amount * 2, attacker)), so
+# kill credit, mob-kill statistics and anti-cheat all see the right source.
+# The old console command could never work: "/damage" only accepts a player
+# NAME or an @selector as its entity argument - a raw UUID is rejected, so
+# the victim was never damaged at all.
+# The amount is in HEARTS (= hit points), see the Gale Rapier comment
+# "Damage rises 2, 4, 6 so quick hits still count (6 HP total)".
+function magma_hurt(v: entity, amount: number, p: player):
+    if {_v} is not valid:
+        stop
+    make {_p} damage {_v} by {_amount} hearts
+
+
+# Native swing + native relative pitch change (no console command dispatch).
+function magma_kick(p: player, pitch: number):
+    make {_p} swing their main hand
+    set pitch of {_p} to (pitch of {_p}) + {_pitch}
+
+
+# Minecraft yaw/pitch of a "look at" vector.
+# "yaw of <vector>" and "pitch of <vector>" use the vanilla convention
+# (yaw 0 = +Z, positive yaw turns clockwise) - no ambiguous atan2() needed.
+function magma_look_angles(from: location, look: location) :: vector:
+    set {_dx} to (x-coordinate of {_look}) - (x-coordinate of {_from})
+    set {_dy} to (y-coordinate of {_look}) - (y-coordinate of {_from})
+    set {_dz} to (z-coordinate of {_look}) - (z-coordinate of {_from})
+    set {_yaw} to yaw of vector({_dx}, 0, {_dz})
+    set {_pitch} to pitch of vector({_dx}, {_dy}, {_dz})
+    return vector({_yaw}, {_pitch}, 0)
+
+
+# Teleports an entity and (for displays) enables smooth client interpolation.
+function magma_tp(e: entity, l: location, look: location, ticks: timespan):
+    if {_e} is not valid:
+        stop
+    if {_e} is a display:
+        set teleport duration of {_e} to {_ticks}
+    set {_yaw} to yaw of {_l}
+    set {_pitch} to pitch of {_l}
+    if {_look} is set:
+        set {_ang} to magma_look_angles({_l}, {_look})
+        set {_yaw} to x of {_ang}
+        set {_pitch} to y of {_ang}
+    set {_dest} to location(x-coordinate of {_l}, y-coordinate of {_l}, z-coordinate of {_l}, world of {_l}, {_yaw}, {_pitch})
+    force teleport {_e} to {_dest}
+
+
+# Native teleport loop - no console command, no entity selector scan.
+function magma_move(parts: entities, l: location, look: location):
+    set {_yaw} to yaw of {_l}
+    set {_pitch} to pitch of {_l}
+    if {_look} is set:
+        set {_ang} to magma_look_angles({_l}, {_look})
+        set {_yaw} to x of {_ang}
+        set {_pitch} to y of {_ang}
+    set {_dest} to location(x-coordinate of {_l}, y-coordinate of {_l}, z-coordinate of {_l}, world of {_l}, {_yaw}, {_pitch})
+    # ONE teleport call for the whole rig - a loop would cost 29 Skript effect
+    # executions per frame.  "{_parts::*}" is the function parameter itself:
+    # function parameters are LOCAL variables, so they always carry the "_"
+    # prefix.  "{parts::*}" would look up a GLOBAL variable and move nothing.
+    force teleport {_parts::*} to {_dest}
+
+
+# =============================================================================
+#  VFX  (batched: one SkBee call = one packet with N particles)
+# =============================================================================
+
+function magma_flame(l: location, n: number, s: number, e: number):
+    make {_n} of flame at {_l} with offset vector({_s}, {_s}, {_s}) with extra {_e}
+    make {_n} of small_flame at {_l} with offset vector({_s}, {_s}, {_s}) with extra ({_e} * 2)
+
+
+function magma_color(l: location, r: number, g: number, b: number, size: number, n: number, s: number):
+    make {_n} of dust using dustOption(rgb({_r}, {_g}, {_b}), {_size}) at {_l} with offset vector({_s}, {_s}, {_s})
+
+
+function magma_fade(l: location, n: number, s: number):
+    make {_n} of dust_color_transition using dustTransition(rgb(255, 230, 80), rgb(120, 0, 0), 2.5) at {_l} with offset vector({_s}, {_s}, {_s})
+
+
+function magma_debris(l: location, n: number):
+    make {_n} of block using magma_block at {_l} with offset vector(0.3, 0.3, 0.3)
+
+
+function magma_boom(l: location, n: number):
+    make 1 of explosion_emitter at {_l}
+    make {_n} of explosion at {_l} with offset vector(1.2, 0.6, 1.2)
+    make 30 of lava at {_l} with offset vector(1.5, 0.3, 1.5)
+    make 30 of flame at {_l} with offset vector(0.5, 0.5, 0.5) with extra 0.25
+    magma_debris({_l}, 25)
+
+
+# Slash arc: the point is calculated ONCE per step (was 3x) and the sweep is
+# built from 11 steps instead of 15.
+function magma_arc(o: location, f: vector, from: number, to: number):
+    set {_step} to ({_to} - {_from}) / 10
+    set {_a} to {_from}
+    loop 11 times:
+        set {_p1} to magma_rel({_o}, {_f}, sin({_a}) * 2.6, 0, 1.3 + cos({_a}) * 2.6)
+        set {_p2} to magma_rel({_o}, {_f}, sin({_a}) * 2.2, 0, 1.3 + cos({_a}) * 2.2)
+        set {_p3} to magma_rel({_o}, {_f}, sin({_a}) * 1.8, 0, 1.3 + cos({_a}) * 1.8)
+        magma_color({_p1}, 255, 240, 170, 1.5, 3, 0.05)
+        magma_fade({_p2}, 3, 0.1)
+        magma_flame({_p3}, 2, 0.1, 0.03)
+        add {_step} to {_a}
+
+
+# Implosion used by the Venom Fang charge-up (was missing entirely, which made
+# the whole Venom Fang file fail to load).
+function magma_implode(l: location):
+    set {_k} to 0
+    loop 10 times:
+        add 1 to {_k}
+        set {_a} to {_k} * 36
+        set {_r} to 3.4 - ({_k} * 0.28)
+        set {_pt} to {_l} ~ vector(cos({_a}) * {_r}, 0.1 + ({_k} * 0.16), sin({_a}) * {_r})
+        make 1 of flame at {_pt} with offset vector(0.12, 0.12, 0.12)
+        make 1 of dust using dustOption(rgb(255, 240, 170), 1.2) at {_pt}
+
+
+# A single blade model (Gale Rapier / Venom Fang).
+function mc_sword_display(l: location, look: location) :: entity:
+    set {_yaw} to yaw of {_l}
+    set {_pitch} to pitch of {_l}
+    if {_look} is set:
+        set {_ang} to magma_look_angles({_l}, {_look})
+        set {_yaw} to x of {_ang}
+        set {_pitch} to y of {_ang}
+    set {_loc} to location(x-coordinate of {_l}, y-coordinate of {_l}, z-coordinate of {_l}, world of {_l}, {_yaw}, {_pitch})
+    spawn an item display of iron_sword at {_loc}
+    set {_d} to last spawned entity
+    set metadata "tokira_model" of {_d} to true
+    set teleport duration of {_d} to 1 tick
+    return {_d}
+
+
+# Keeps a model glued in front of the player for a few ticks.
+function magma_follow(d: entity, p: player, ticks: number):
+    loop {_ticks} times:
+        if {_p} is not online:
+            stop loop
+        if {_d} is not valid:
+            stop loop
+        set {_o} to location of {_p}
+        set {_f} to magma_forward({_o})
+        set {_pos} to {_o} ~ vector(0, 1.4, 0) ~ ({_f} * 1.4)
+        magma_tp({_d}, {_pos}, {_pos} ~ ({_f} * 3), 1 tick)
+        wait 1 tick
+
+
+# Blade pose without a single console command.
+function magma_pose(d: entity, angle: number, ticks: timespan, drop: number):
+    if {_d} is not valid:
+        stop
+    set {_rad} to {_angle} * 3.14159 / 180
+    set {_ty} to (cos({_rad}) * 0.8) + {_drop}
+    set {_tz} to sin({_rad}) * 0.8
+    set transformation translation of {_d} to vector(0, {_ty}, {_tz})
+    set left transformation rotation of {_d} to quaternion(cos({_rad} / 2), sin({_rad} / 2), 0, 0)
+    set transformation scale of {_d} to vector(1.8, 1.8, 1.8)
+    set right transformation rotation of {_d} to quaternion(0.65, -0.27, 0.65, -0.27)
+    set interpolation delay of {_d} to 0 ticks
+    set interpolation duration of {_d} to {_ticks}
+
+
+# Remembers the model of a player so that it can always be cleaned up.
+function mc_rig_set(p: player, parts: entities):
+    set {_key} to "%uuid of {_p}%"
+    mc_rig_clear({_p})
+    set {mc.rig.%{_key}%::*} to {_parts::*}
+
+
+# Kills the remembered model of a player (if there is one).
+# The parameter is an ENTITY, because the death handler passes "victim".
+function mc_rig_clear(p: entity):
+    set {_key} to "%uuid of {_p}%"
+    if {mc.rig.%{_key}%::*} is set:
+        set {_rig::*} to {mc.rig.%{_key}%::*}
+        loop {_rig::*}:
+            if loop-value is valid:
+                kill loop-value
+        delete {mc.rig.%{_key}%::*}
+
+
+# Removes every model that was left behind (script reload, crash, ...).
+function mc_cleanup_models():
+    loop all block displays:
+        if metadata "tokira_model" of loop-entity is set:
+            kill loop-entity
+    loop all item displays:
+        if metadata "tokira_model" of loop-entity is set:
+            kill loop-entity
+
+
+# =============================================================================
+#  CUTSCENE HELPERS
+# =============================================================================
+
+function magma_cam(cam: entity, l: location, look: location, ticks: timespan, p: player, v: player):
+    magma_tp({_cam}, {_l}, {_look}, {_ticks})
+    magma_lock({_cam}, {_p}, {_l}, {_look})
+    magma_lock({_cam}, {_v}, {_l}, {_look})
+
+
+# Native spectator lock - no "minecraft:spectate" command dispatch needed.
+function magma_lock(cam: entity, p: player, l: location, look: location):
+    if {in.cutscene.%uuid of {_p}%} is not true:
+        stop
+    if {_cam} is not valid:
+        stop
+    if spectator target of {_p} is {_cam}:
+        stop
+    set spectator target of {_p} to {_cam}
+    if spectator target of {_p} is not {_cam}:
+        force teleport {_p} to {_l}
+
+
+function magma_display(l: location, look: location) :: entity:
+    set {_yaw} to yaw of {_l}
+    set {_pitch} to pitch of {_l}
+    if {_look} is set:
+        set {_ang} to magma_look_angles({_l}, {_look})
+        set {_yaw} to x of {_ang}
+        set {_pitch} to y of {_ang}
+    set {_loc} to location(x-coordinate of {_l}, y-coordinate of {_l}, z-coordinate of {_l}, world of {_l}, {_yaw}, {_pitch})
+    spawn an item display at {_loc}
+    set {_d} to last spawned entity
+    set metadata "tokira_model" of {_d} to true
+    return {_d}
+
+
+function magma_item(d: entity, item: itemtype):
+    if {_d} is not valid:
+        stop
+    # "the item inside of <display>" is Skript's native item display content
+    # expression (Skript 2.10+, ExprItemOfEntity -> DisplayEntitySlot).
+    # The old console command ("minecraft:item replace entity <uuid>
+    # contents with ...") could never work: "contents" is not a slot of a
+    # display entity and a UUID is not a valid entity target, so the cutscene
+    # puppets were spawned empty.  This also removes 3 command dispatches
+    # per puppet (6 per cutscene).
+    set the item inside of {_d} to {_item}
+
+
+function magma_scale(d: entity, x: number, y: number, z: number):
+    if {_d} is not valid:
+        stop
+    set transformation scale of {_d} to vector({_x}, {_y}, {_z})
+
+
+function magma_puppet(l: location, look: location, owner: player, block: itemtype) :: entities:
+    set {_d::1} to magma_display({_l} ~ vector(0, 1.5, 0), {_look} ~ vector(0, 1.5, 0))
+    # "skull of <player>" is Skript's native player head expression - it sets
+    # the full skin profile, exactly like the old /item replace command did.
+    magma_item({_d::1}, skull of {_owner})
+    magma_scale({_d::1}, 1, 1, 1)
+    set {_d::2} to magma_display({_l} ~ vector(0, 0.85, 0), {_look} ~ vector(0, 0.85, 0))
+    magma_item({_d::2}, {_block})
+    magma_scale({_d::2}, 0.55, 0.70, 0.30)
+    set {_d::3} to magma_display({_l} ~ vector(0, 0.25, 0), {_look} ~ vector(0, 0.25, 0))
+    magma_item({_d::3}, {_block})
+    magma_scale({_d::3}, 0.40, 0.70, 0.25)
+    return {_d::*}
+
+
+function magma_save(p: player, id: text):
+    set {mc.save.gm.%uuid of {_p}%} to gamemode of {_p}
+    set {mc.save.loc.%uuid of {_p}%} to location of {_p}
+    set {mc.session.%uuid of {_p}%} to {_id}
+    set {in.cutscene.%uuid of {_p}%} to true
+    delete {ult.aura.active.%uuid of {_p}%}
+    set {mc.busy.%uuid of {_p}%} to true
+
+
+function magma_restore(p: player):
+    if {mc.save.gm.%uuid of {_p}%} is not set:
+        stop
+    delete {in.cutscene.%uuid of {_p}%}
+    set gamemode of {_p} to {mc.save.gm.%uuid of {_p}%}
+    force teleport {_p} to {mc.save.loc.%uuid of {_p}%}
+    set fall distance of {_p} to 0
+    delete {mc.save.gm.%uuid of {_p}%}
+    delete {mc.save.loc.%uuid of {_p}%}
+    delete {mc.session.%uuid of {_p}%}
+    delete {mc.busy.%uuid of {_p}%}
+
+
+function magma_ok(p: player, v: player, id: text) :: boolean:
+    if {mc.session.%uuid of {_p}%} is not {_id}:
+        return false
+    if {mc.session.%uuid of {_v}%} is not {_id}:
+        return false
+    return true
+
+
+function magma_end(p: player, v: player, id: text, props: entities):
+    if {mc.session.%uuid of {_p}%} is {_id}:
+        magma_restore({_p})
+    if {mc.session.%uuid of {_v}%} is {_id}:
+        magma_restore({_v})
+    # "{_props::*}" is the parameter itself - function parameters are LOCAL
+    # variables, so the "_" prefix is mandatory.  Without it the loop would
+    # read a global variable and nothing would ever be cleaned up.
+    loop {_props::*}:
+        if loop-value is valid:
+            kill loop-value
+
+
+function magma_flash(p: player, v: player):
+    send title "&f█" to {_p} for 2 ticks with fade in 0 ticks with fade out 0 ticks
+    send title "&f█" to {_v} for 2 ticks with fade in 0 ticks with fade out 0 ticks
+
+
+# =============================================================================
+#  UNIVERSAL ULTIMATE GATE  (Shift + F)
+# =============================================================================
+#  All four swords arm their ultimate in exactly the same way and with exactly
+#  the same guards, so the gate lives here instead of being copy-pasted four
+#  times (four copies are exactly how the swords drifted apart before).
+#
+#  tokira_ult_gate() returns TRUE only when the ultimate may start:
+#    * the player is online and not inside a cutscene
+#    * no ultimate aura of this player is already running
+#    * the shared 30 second global cutscene lock is not active
+#    * the sword specific ultimate cooldown has expired
+#
+#  The cooldown is read from {cd.ult.<uuid>.<sword id>} - the very same
+#  variable the sword file writes - so the layout stays identical for every
+#  sword.  Sword ids: magma_cleaver / gale_rapier / venom_fang / brine_cutlass.
+# =============================================================================
+
+function tokira_ult_gate(p: player, id: text) :: boolean:
+    if {_p} is not online:
+        return false
+    if {in.cutscene.%uuid of {_p}%} is true:
+        return false
+    if {ult.aura.active.%uuid of {_p}%} is true:
+        return false
+    if {ult.global.lock.%uuid of {_p}%} is set:
+        if now is less than {ult.global.lock.%uuid of {_p}%}:
+            set {_rem} to difference between now and {ult.global.lock.%uuid of {_p}%}
+            send action bar "&cUltimates locked: &e%{_rem}%" to {_p}
+            return false
+    if {cd.ult.%uuid of {_p}%.%{_id}%} is set:
+        if now is less than {cd.ult.%uuid of {_p}%.%{_id}%}:
+            set {_rem} to difference between now and {cd.ult.%uuid of {_p}%.%{_id}%}
+            send action bar "&cUltimate on cooldown: &e%{_rem}%" to {_p}
+            return false
+    return true
+
+# The sword id of the item the player currently holds in the main hand.
+# Returns an empty text when the player holds no Tokira sword.
+function tokira_sword_id(p: player) :: text:
+    if {_p} is not online:
+        return ""
+    set {_n} to name of tool of {_p}
+    if {_n} contains "Magma Cleaver":
+        return "magma_cleaver"
+    if {_n} contains "Gale Rapier":
+        return "gale_rapier"
+    if {_n} contains "Venom Fang":
+        return "venom_fang"
+    if {_n} contains "Brine Cutlass":
+        return "brine_cutlass"
+    return ""
+
+# =============================================================================
+#  DIAGNOSTIC COMMAND  (/tokira status <player>)
+# =============================================================================
+#  Live check for the Shift+F path: it reports the held sword, the sneaking
+#  state, every cooldown, the cutscene / aura / global lock state and whether
+#  the Shift+F ultimate would currently be accepted.  This is what makes the
+#  universal Shift+F behaviour verifiable on the running server.
+# =============================================================================
+
+command /tokira <text> <player>:
+    usage: /tokira status <player>
+    executable by: players and console
+    trigger:
+        if arg-1 is not "status":
+            send "&cUsage: /tokira status <player>" to sender
+            stop
+        if sender is a player:
+            if sender is not op:
+                send "&cOnly operators can use this command." to sender
+                stop
+        set {_p} to arg-2
+        if {_p} is not online:
+            send "&cThat player is not online." to sender
+            stop
+        set {_sid} to tokira_sword_id({_p})
+        send "&6=== TOKIRA STATUS: %{_p}% ===" to sender
+        if {_sid} is "":
+            send "&7Sword held: &fnone of the four Tokira swords" to sender
+            send "&7Shift+F ultimate: &cnot available (no sword)" to sender
+            stop
+        send "&7Sword held: &f%{_sid}%" to sender
+        if {_p} is sneaking:
+            send "&7Sneaking (Shift held): &ayes" to sender
+        else:
+            send "&7Sneaking (Shift held): &cno" to sender
+        if {cd.pri.%uuid of {_p}%.%{_sid}%} is set:
+            if now is less than {cd.pri.%uuid of {_p}%.%{_sid}%}:
+                set {_rem} to difference between now and {cd.pri.%uuid of {_p}%.%{_sid}%}
+                send "&7Primary cooldown: &e%{_rem}%" to sender
+            else:
+                send "&7Primary cooldown: &aready" to sender
+        else:
+            send "&7Primary cooldown: &aready" to sender
+        if {cd.sec.%uuid of {_p}%.%{_sid}%} is set:
+            if now is less than {cd.sec.%uuid of {_p}%.%{_sid}%}:
+                set {_rem} to difference between now and {cd.sec.%uuid of {_p}%.%{_sid}%}
+                send "&7Secondary cooldown: &e%{_rem}%" to sender
+            else:
+                send "&7Secondary cooldown: &aready" to sender
+        else:
+            send "&7Secondary cooldown: &aready" to sender
+        if {cd.ult.%uuid of {_p}%.%{_sid}%} is set:
+            if now is less than {cd.ult.%uuid of {_p}%.%{_sid}%}:
+                set {_rem} to difference between now and {cd.ult.%uuid of {_p}%.%{_sid}%}
+                send "&7Ultimate cooldown: &e%{_rem}%" to sender
+            else:
+                send "&7Ultimate cooldown: &aready" to sender
+        else:
+            send "&7Ultimate cooldown: &aready" to sender
+        if {ult.global.lock.%uuid of {_p}%} is set:
+            if now is less than {ult.global.lock.%uuid of {_p}%}:
+                set {_rem} to difference between now and {ult.global.lock.%uuid of {_p}%}
+                send "&7Global ultimate lock: &e%{_rem}%" to sender
+            else:
+                send "&7Global ultimate lock: &aready" to sender
+        else:
+            send "&7Global ultimate lock: &aready" to sender
+        if {in.cutscene.%uuid of {_p}%} is true:
+            send "&7In cutscene: &cyes" to sender
+        else:
+            send "&7In cutscene: &ano" to sender
+        if {ult.aura.active.%uuid of {_p}%} is true:
+            send "&7Ultimate aura active: &cyes" to sender
+        else:
+            send "&7Ultimate aura active: &ano" to sender
+        if tokira_ult_gate({_p}, {_sid}) is true:
+            send "&7Shift+F ultimate: &aready to arm" to sender
+        else:
+            send "&7Shift+F ultimate: &cblocked (see the reason above)" to sender

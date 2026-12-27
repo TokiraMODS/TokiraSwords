@@ -4,7 +4,10 @@
 #  SYNTAX VERIFIED against Skript 2.10+ upstream sources (display expressions,
 #  quaternion/transformation API, entity-data spawn patterns, function parameter
 #  & return types) and SkBee's particle grammar.
-#  Requires : 01_magma_cleaver (shared core library)
+#  Requires : 00_tokira_shared.sk  (the shared core library)
+#             Deploy this file TOGETHER with 00_tokira_shared.sk and the other
+#             three sword files, then reload the WHOLE script set.  See the
+#             header of 00_tokira_shared.sk for the full set of rules.
 # =============================================================================
 #  PERFORMANCE NOTES
 #  ---------------------------------------------------------------------------
@@ -195,26 +198,31 @@ on right click:
         wait 1 tick
     mc_rig_clear(player)
 
-# ---------------- ULTIMATE: EYE OF THE TEMPEST ----------------
+# ---------------- ULTIMATE: EYE OF THE TEMPEST  [ SHIFT + F ] ----------------
 
+#  THE SHIFT+F INPUT
+#  ---------------------------------------------------------------------------
+#  In vanilla Minecraft "F" is the SWAP-OFFHAND key and the server reports that
+#  key press as PlayerSwapHandItemsEvent, which Skript exposes as
+#  "on swap hand items".  "player is sneaking" means the Shift key is held.
+#  Together they are the true, universal Shift+F input - the same for every
+#  sword in this set.
+#  Skript's newer "on input key press" event cannot be used for this: the
+#  Bukkit PlayerInputEvent only carries the movement keys (forward, back, left,
+#  right, jump, sneak, sprint) - the F key is not part of the player input
+#  state at all (see the InputKey enum in org.skriptlang.skript.bukkit.input).
+#  "cancel event" stops the offhand from really being swapped, so Shift+F
+#  never rearranges the hotbar.
+#  The guards (cutscene / running aura / 30s global lock / ultimate cooldown)
+#  are shared with the other three swords through tokira_ult_gate() in
+#  00_tokira_shared.sk, so every sword behaves identically.
 on swap hand items:
     player is sneaking
     name of player's tool contains "Gale Rapier"
     cancel event
-    if {in.cutscene.%uuid of player%} is true:
+    # Shared gate - identical guards for all four swords.
+    if tokira_ult_gate(player, "gale_rapier") is false:
         stop
-    if {ult.aura.active.%uuid of player%} is true:
-        stop
-    if {ult.global.lock.%uuid of player%} is set:
-        if now is less than {ult.global.lock.%uuid of player%}:
-            set {_rem} to difference between now and {ult.global.lock.%uuid of player%}
-            send action bar "&cUltimates locked: &e%{_rem}%" to player
-            stop
-    if {cd.ult.%uuid of player%.gale_rapier} is set:
-        if now is less than {cd.ult.%uuid of player%.gale_rapier}:
-            set {_rem} to difference between now and {cd.ult.%uuid of player%.gale_rapier}
-            send action bar "&cUltimate on cooldown: &e%{_rem}%" to player
-            stop
     set {ult.aura.active.%uuid of player%} to true
     set {_hit} to false
     send action bar "&bEye of the Tempest armed!" to player
