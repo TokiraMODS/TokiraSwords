@@ -8,7 +8,7 @@ partial reload breaks the whole set.
 
 | File | Contents |
 |---|---|
-| `00_tokira_shared.sk` | the shared core library - 39 helpers (vector maths, VFX, display models, block display rig primitives, cutscene camera rig, armour proof damage, cleanup) **plus** `tokira_ult_gate()` and `tokira_sword_id()` |
+| `00_tokira_shared.sk` | the shared core library - 38 helpers (vector maths, VFX, display models, block display rig primitives, cutscene camera rig, armour proof damage, cleanup) **plus** `tokira_ult_gate()` and `tokira_sword_id()` |
 | `01_magma_cleaver (2).sk` | Magma Cleaver (Common) - 29 part native block display rig |
 | `02_gale_rapier (1).sk` | Gale Rapier (Common) - 29 part native block display rig |
 | `03_venom_fang.sk` | Venom Fang (Common) - 29 part native block display rig, poison pools |

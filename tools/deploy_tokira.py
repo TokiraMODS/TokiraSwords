@@ -5,7 +5,7 @@ as a whole.
 
 The set is five files that have to live on the server TOGETHER:
 
-    00_tokira_shared.sk        the shared core library (33 helpers)
+    00_tokira_shared.sk        the shared core library (38 helpers)
     01_magma_cleaver (2).sk    Magma Cleaver
     02_gale_rapier (1).sk      Gale Rapier
     03_venom_fang.sk           Venom Fang
@@ -54,7 +54,29 @@ SHARED_PROVIDER = checker.SHARED_PROVIDER
 # Name fragments that identify a script as part of THIS set.  A leftover copy
 # of one of them in the target directory is a stale duplicate and gets
 # disabled.
-TOKIRA_MARKERS = ("tokira", "magma", "gale", "venom", "brine", "sword")
+#
+# These have to be SPECIFIC.  A loose fragment such as "sword" would also
+# match an unrelated script of the user ("legendary_swords.sk") and the tool
+# would silently disable it.  The list therefore only holds the project name
+# and the full sword names; a file that merely happens to use one of the
+# words is caught by the function clash check further down, which is the
+# check that actually matters (a duplicate global signature is a hard
+# Skript error).
+TOKIRA_MARKERS = (
+    "tokira",
+    "magma cleaver",
+    "gale rapier",
+    "venom fang",
+    "brine cutlass",
+)
+
+
+def normalise_name(name):
+    """Lower case a file name and turn _ and - into spaces.
+
+    "01_magma_cleaver (2).sk" -> "01 magma cleaver (2).sk"
+    """
+    return re.sub(r"[_-]+", " ", name.lower())
 
 
 # --------------------------------------------------------------------------- #
@@ -179,7 +201,7 @@ def main():
             continue
         if entry in ours:
             continue
-        low = entry.lower()
+        low = normalise_name(entry)
         is_tokira = any(m in low for m in TOKIRA_MARKERS)
         clashes = global_functions_of(os.path.join(target, entry)) & shared_names
         if is_tokira or clashes:
