@@ -37,7 +37,7 @@ command /brinecutlass <text> <player>:
         if arg-1 is not "give":
             send "&cUsage: /brinecutlass give <player>" to sender
             stop
-        give arg-2 iron sword named "&bBrine Cutlass"
+        give tokira_sword_item("brine_cutlass") to arg-2
         send "&aGave the &bBrine Cutlass &ato %arg-2%." to sender
 
 # ---------------- VFX ----------------
@@ -220,7 +220,7 @@ function brine_kill_rig(parts: entities):
 
 on left click:
     player is sneaking
-    name of player's tool contains "Brine Cutlass"
+    tokira_sword_id(player) is "brine_cutlass"
     cancel event
     if {in.cutscene.%uuid of player%} is true:
         stop
@@ -318,7 +318,7 @@ on left click:
 
 on right click:
     player is sneaking
-    name of player's tool contains "Brine Cutlass"
+    tokira_sword_id(player) is "brine_cutlass"
     cancel event
     if {in.cutscene.%uuid of player%} is true:
         stop
@@ -428,7 +428,7 @@ on right click:
 #  00_tokira_shared.sk, so every sword behaves identically.
 on swap hand items:
     player is sneaking
-    name of player's tool contains "Brine Cutlass"
+    tokira_sword_id(player) is "brine_cutlass"
     cancel event
     # Shared gate - identical guards for all four swords.
     if tokira_ult_gate(player, "brine_cutlass") is false:

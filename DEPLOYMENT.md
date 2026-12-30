@@ -118,6 +118,26 @@ currently be accepted. Use it to verify the ultimate path.
 | 9 | Cleanup | after an ability, a disconnect, a death and a reload no display entity with the metadata `tokira_model` is left (`/skript reload` and check for leftovers) |
 | 10 | TPS | the server stays at the same TPS with the ability running; no per-tick entity scan (`/spark` or the Paper timings) |
 | 11 | Magma angle | the overhead cleave starts at -140 deg and ends at +45 deg |
+| 12 | Rename proof | rename an authentic sword at an anvil (any name): all three abilities must keep working |
+| 13 | No forged powers | rename an ordinary sword to `Magma Cleaver`: it must keep **no** ability at all |
+
+### The sword marker
+
+The four swords are identified by a hidden `custom_model_data` marker, not by
+their display name:
+
+| Marker | Sword |
+|---|---|
+| `91001` | Magma Cleaver |
+| `91002` | Gale Rapier |
+| `91003` | Venom Fang |
+| `91004` | Brine Cutlass |
+
+`tokira_sword_item("<id>")` in `00_tokira_shared.sk` is the single issuance
+path - every sword that is handed out must come from it (that includes a shop
+or a reward). A sword that was issued **before** the marker existed only had
+a display name; it is migrated automatically on join, on `/skript reload` and
+the first time it is held, and from then on the marker decides.
 
 ## 4. Troubleshooting
 

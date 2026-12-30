@@ -557,21 +557,236 @@ function tokira_ult_gate(p: player, id: text) :: boolean:
             return false
     return true
 
+# =============================================================================
+#  TOKIRA SWORD IDENTITY  (stable - completely independent of the name)
+# =============================================================================
+#  THE BUG THIS FIXES
+#  ------------------------------------------------------------------
+#  The four swords used to be identified by their DISPLAY NAME:
+#
+#      if name of player's tool contains "Magma Cleaver":
+#
+#  A display name is cosmetic and the player can change it at any anvil, so
+#  that check was wrong in BOTH directions:
+#      * renaming an authentic sword REMOVED its abilities, and
+#      * renaming an ordinary sword to "Magma Cleaver" ADDED them.
+#
+#  THE FIX
+#  ------------------------------------------------------------------
+#  Every authentic Tokira sword carries a STABLE MARKER in its custom model
+#  data - the hidden "custom_model_data" item component:
+#
+#      91001 -> magma_cleaver
+#      91002 -> gale_rapier
+#      91003 -> venom_fang
+#      91004 -> brine_cutlass
+#
+#  The marker is written ONCE, when the sword is issued, and from then on
+#  the ability gates read ONLY the marker.  Custom model data is invisible
+#  to the player, it survives an anvil rename, and a player can never set
+#  it by hand - so an ordinary sword can never turn into a Tokira sword.
+#
+#  VERSION NOTES
+#  ------------------------------------------------------------------
+#  "custom model data" as a single integer is Skript's item API and works on
+#  every supported server version.  On Paper 1.21.5+ that integer is only a
+#  view on the custom_model_data COMPONENT: CraftMetaItem#setCustomModelData
+#  writes CustomModelData(List.of(value)) and #getCustomModelData reads the
+#  first float of that list back, so the very same syntax round trips on
+#  1.20.4 and on every newer version.
+# =============================================================================
+
+
+# The custom model data marker of a Tokira sword id (0 = no marker).
+function tokira_marker(id: text) :: number:
+    if {_id} is "magma_cleaver":
+        return 91001
+    if {_id} is "gale_rapier":
+        return 91002
+    if {_id} is "venom_fang":
+        return 91003
+    if {_id} is "brine_cutlass":
+        return 91004
+    return 0
+
+
+# The Tokira sword id of a custom model data marker ("" = not a Tokira sword).
+function tokira_marker_id(marker: number) :: text:
+    if {_marker} is 91001:
+        return "magma_cleaver"
+    if {_marker} is 91002:
+        return "gale_rapier"
+    if {_marker} is 91003:
+        return "venom_fang"
+    if {_marker} is 91004:
+        return "brine_cutlass"
+    return ""
+
+
+# The authentic DISPLAY NAME of a Tokira sword, exactly as the server writes
+# it onto the item ("&6Magma Cleaver" and friends).
+#
+# The name is used for ONE thing only: the one time migration of the swords
+# that were issued before the marker existed.  It never decides whether a
+# sword is authentic - the marker does that.
+function tokira_sword_name(id: text) :: text:
+    if {_id} is "magma_cleaver":
+        return "&6Magma Cleaver"
+    if {_id} is "gale_rapier":
+        return "&bGale Rapier"
+    if {_id} is "venom_fang":
+        return "&aVenom Fang"
+    if {_id} is "brine_cutlass":
+        return "&bBrine Cutlass"
+    return ""
+
+
+# TRUE when the given display name is EXACTLY the authentic name of the
+# given sword.  The colour prefix belongs to the comparison, so an ordinary
+# sword that was renamed at an anvil to plain "Magma Cleaver" does NOT match
+# here and keeps no abilities.
+function tokira_name_is_authentic(item_name: text, id: text) :: boolean:
+    if {_item_name} is "":
+        return false
+    set {_n} to tokira_sword_name({_id})
+    if {_n} is "":
+        return false
+    if {_n} is {_item_name}:
+        return true
+    # the same name with a real section sign instead of the "&" prefix
+    if replace first "&" with "§" in {_n} is {_item_name}:
+        return true
+    return false
+
+
+# The authentic Tokira sword: the authentic display name PLUS the stable
+# custom model data marker.
+#
+# EVERY issuance path goes through this helper, so a sword that is given,
+# bought or restored always carries the very same marker - and only this
+# helper ever creates a Tokira sword.
+function tokira_sword_item(id: text) :: itemtype:
+    if {_id} is "magma_cleaver":
+        set {_item} to iron sword named "&6Magma Cleaver"
+    else if {_id} is "gale_rapier":
+        set {_item} to iron sword named "&bGale Rapier"
+    else if {_id} is "venom_fang":
+        set {_item} to iron sword named "&aVenom Fang"
+    else if {_id} is "brine_cutlass":
+        set {_item} to iron sword named "&bBrine Cutlass"
+    else:
+        return iron sword
+    set custom model data of {_item} to tokira_marker({_id})
+    return {_item}
+
+
+# The custom model data marker of an item (0 when the item carries none).
+function tokira_item_marker(item: itemtype) :: number:
+    set {_marker} to custom model data of {_item}
+    if {_marker} is not set:
+        return 0
+    return {_marker}
+
+
+# Writes the stable marker into an item.  Custom model data is a hidden
+# item property, so this changes nothing the player can see.
+function tokira_stamp(item: itemtype, id: text) :: boolean:
+    set {_marker} to tokira_marker({_id})
+    if {_marker} is 0:
+        return false
+    set custom model data of {_item} to {_marker}
+    return true
+
+
+# The item of a slot as an item type.  The slot is converted to an item type
+# at the call boundary, so the returned item is a COPY of the slot's item
+# that can be modified and then written back into the slot.
+function tokira_slot_item(s: itemtype) :: itemtype:
+    return {_s}
+
+
+# The Tokira id of a LEGACY sword - a sword that was issued BEFORE the
+# marker existed, so that it only carries the authentic display name.
+# "" when the item is not a legacy Tokira sword.
+function tokira_legacy_id(item: itemtype) :: text:
+    if tokira_item_marker({_item}) is not 0:
+        return ""                    # already a marked sword
+    set {_name} to name of {_item}
+    if {_name} is not set:
+        return ""
+    if tokira_name_is_authentic({_name}, "magma_cleaver"):
+        return "magma_cleaver"
+    if tokira_name_is_authentic({_name}, "gale_rapier"):
+        return "gale_rapier"
+    if tokira_name_is_authentic({_name}, "venom_fang"):
+        return "venom_fang"
+    if tokira_name_is_authentic({_name}, "brine_cutlass"):
+        return "brine_cutlass"
+    return ""
+
+
+# Migrates ONE inventory slot of a player: a legacy sword (issued before the
+# marker existed) gets the stable marker, so that its abilities no longer
+# depend on its display name.
+function tokira_migrate_slot(p: player, i: number):
+    set {_item} to tokira_slot_item(slot {_i} of inventory of {_p})
+    set {_legacy} to tokira_legacy_id({_item})
+    if {_legacy} is "":
+        return
+    tokira_stamp({_item}, {_legacy})
+    # the item of a slot is a copy, so it has to be written back
+    set slot {_i} of inventory of {_p} to {_item}
+
+
+# Migrates every legacy sword in the inventory of a player.
+function tokira_migrate_player(p: player):
+    if {_p} is not online:
+        return
+    # 0 - 8 is the hotbar, 9 - 35 the rest of the main inventory
+    loop 36 times:
+        tokira_migrate_slot({_p}, loop-number - 1)
+
+
 # The sword id of the item the player currently holds in the main hand.
+#
+# The decision is made on the STABLE MARKER only - the display name is
+# never consulted for it.  A sword that was issued before the marker
+# existed (a legacy sword) is upgraded to the marker once, so that it keeps
+# its abilities from then on, no matter how it is renamed afterwards.
+#
 # Returns an empty text when the player holds no Tokira sword.
 function tokira_sword_id(p: player) :: text:
     if {_p} is not online:
         return ""
-    set {_n} to name of tool of {_p}
-    if {_n} contains "Magma Cleaver":
-        return "magma_cleaver"
-    if {_n} contains "Gale Rapier":
-        return "gale_rapier"
-    if {_n} contains "Venom Fang":
-        return "venom_fang"
-    if {_n} contains "Brine Cutlass":
-        return "brine_cutlass"
+    set {_tool} to tool of {_p}
+    if {_tool} is not set:
+        return ""
+    set {_item} to tokira_slot_item(tool of {_p})
+    # 1) the stable marker decides
+    set {_id} to tokira_marker_id(tokira_item_marker({_item}))
+    if {_id} is not "":
+        return {_id}
+    # 2) a legacy sword (issued before the marker existed) is upgraded once
+    set {_legacy} to tokira_legacy_id({_item})
+    if {_legacy} is not "":
+        tokira_stamp({_item}, {_legacy})
+        set tool of {_p} to {_item}
+        return {_legacy}
     return ""
+
+
+# The legacy swords of a player are migrated as soon as the player joins, so
+# that the swords that were issued before the marker existed keep their
+# abilities.
+on join:
+    tokira_migrate_player(player)
+
+
+# The same after a /skript reload: the players who are online right now do
+# not join again, so their legacy swords would keep the old behaviour.
+on load:
+    loop all players:
+        tokira_migrate_player(loop-player)
 
 # =============================================================================
 #  DIAGNOSTIC COMMAND  (/tokira status <player>)

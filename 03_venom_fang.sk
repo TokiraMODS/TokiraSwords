@@ -41,7 +41,7 @@ command /venomfang <text> <player>:
         if arg-1 is not "give":
             send "&cUsage: /venomfang give <player>" to sender
             stop
-        give arg-2 iron sword named "&aVenom Fang"
+        give tokira_sword_item("venom_fang") to arg-2
         send "&aGave the &aVenom Fang &ato %arg-2%." to sender
 
 # ---------------- VFX ----------------
@@ -224,7 +224,7 @@ function venom_build_rig(root: location, yaw: number, pitch: number, sc: number)
 
 on left click:
     player is sneaking
-    name of player's tool contains "Venom Fang"
+    tokira_sword_id(player) is "venom_fang"
     cancel event
     if {in.cutscene.%uuid of player%} is true:
         stop
@@ -348,7 +348,7 @@ on left click:
 
 on right click:
     player is sneaking
-    name of player's tool contains "Venom Fang"
+    tokira_sword_id(player) is "venom_fang"
     cancel event
     if {in.cutscene.%uuid of player%} is true:
         stop
@@ -457,7 +457,7 @@ on right click:
 #  00_tokira_shared.sk, so every sword behaves identically.
 on swap hand items:
     player is sneaking
-    name of player's tool contains "Venom Fang"
+    tokira_sword_id(player) is "venom_fang"
     cancel event
     # Shared gate - identical guards for all four swords.
     if tokira_ult_gate(player, "venom_fang") is false:

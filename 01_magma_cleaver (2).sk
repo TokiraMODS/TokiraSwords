@@ -58,7 +58,7 @@ command /magmacleaver <text> <player>:
         if arg-1 is not "give":
             send "&cUsage: /magmacleaver give <player>" to sender
             stop
-        give arg-2 iron sword named "&6Magma Cleaver"
+        give tokira_sword_item("magma_cleaver") to arg-2
         send "&aGave the &6Magma Cleaver &ato %arg-2%." to sender
 
 
@@ -187,7 +187,7 @@ function mc_kill(parts: entities):
 
 on left click:
     player is sneaking
-    name of player's tool contains "Magma Cleaver"
+    tokira_sword_id(player) is "magma_cleaver"
     cancel event
     if {in.cutscene.%uuid of player%} is true:
         stop
@@ -271,7 +271,7 @@ on left click:
 
 on right click:
     player is sneaking
-    name of player's tool contains "Magma Cleaver"
+    tokira_sword_id(player) is "magma_cleaver"
     cancel event
     if {in.cutscene.%uuid of player%} is true:
         stop
@@ -364,7 +364,7 @@ on right click:
 #  00_tokira_shared.sk, so every sword behaves identically.
 on swap hand items:
     player is sneaking
-    name of player's tool contains "Magma Cleaver"
+    tokira_sword_id(player) is "magma_cleaver"
     cancel event
     # Shared gate - identical guards for all four swords.
     if tokira_ult_gate(player, "magma_cleaver") is false:

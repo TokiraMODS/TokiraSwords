@@ -37,7 +37,7 @@ command /galerapier <text> <player>:
         if arg-1 is not "give":
             send "&cUsage: /galerapier give <player>" to sender
             stop
-        give arg-2 iron sword named "&bGale Rapier"
+        give tokira_sword_item("gale_rapier") to arg-2
         send "&aGave the &bGale Rapier &ato %arg-2%." to sender
 
 # ---------------- VFX ----------------
@@ -175,7 +175,7 @@ function gale_ring(p: player, o: location, f: vector, dmg: number):
 
 on left click:
     player is sneaking
-    name of player's tool contains "Gale Rapier"
+    tokira_sword_id(player) is "gale_rapier"
     cancel event
     if {in.cutscene.%uuid of player%} is true:
         stop
@@ -233,7 +233,7 @@ on left click:
 
 on right click:
     player is sneaking
-    name of player's tool contains "Gale Rapier"
+    tokira_sword_id(player) is "gale_rapier"
     cancel event
     if {in.cutscene.%uuid of player%} is true:
         stop
@@ -311,7 +311,7 @@ on right click:
 #  00_tokira_shared.sk, so every sword behaves identically.
 on swap hand items:
     player is sneaking
-    name of player's tool contains "Gale Rapier"
+    tokira_sword_id(player) is "gale_rapier"
     cancel event
     # Shared gate - identical guards for all four swords.
     if tokira_ult_gate(player, "gale_rapier") is false:

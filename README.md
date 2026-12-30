@@ -24,6 +24,38 @@ scan. There is no floating sword while a weapon is merely equipped.
 * **Shift + Right-Click** - secondary ability
 * **Shift + F** - ultimate (5 s contact aura, then a cutscene on hit)
 
+## Sword identity (rename proof)
+
+The abilities used to be tied to the **display name** of the held item
+(`name of player's tool contains "Magma Cleaver"`). A display name is
+cosmetic and the player can change it at any anvil, so that was wrong in
+both directions: renaming an authentic sword *removed* its abilities and
+renaming an ordinary sword to `Magma Cleaver` *added* them.
+
+Every authentic sword now carries a **stable marker** in its
+`custom_model_data` (the hidden `custom_model_data` item component):
+
+| Marker | Sword |
+|---|---|
+| `91001` | Magma Cleaver |
+| `91002` | Gale Rapier |
+| `91003` | Venom Fang |
+| `91004` | Brine Cutlass |
+
+* The marker is invisible, it survives an anvil rename, and a player can
+  never set it - so an ordinary sword can never become a Tokira sword.
+* `tokira_sword_id(player)` in `00_tokira_shared.sk` is the **only** place
+  that decides which sword a player holds; all twelve ability gates use it.
+* Swords are handed out through `tokira_sword_item("<id>")`, the single
+  issuance path. Any new shop or reward that hands out a Tokira sword must
+  use that helper as well, so the sword carries the very same marker.
+* **Existing swords keep their abilities.** The swords that were issued
+  before the marker existed only had a display name, so they are migrated
+  once: on join, on `/skript reload` and the first time they are held, a
+  sword whose display name is *exactly* the authentic name (`&6Magma
+  Cleaver`, colour prefix included) gets the marker. After that the name is
+  never consulted again.
+
 ## Damage
 
 All damage goes through the shared helper `magma_hurt()` in
