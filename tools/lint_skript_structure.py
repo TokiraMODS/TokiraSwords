@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""
+lint_skript_structure.py - structural lint for the Tokira Skript set.
+
+WHY THIS TOOL EXISTS
+--------------------
+Skript only parses a script when the server loads it, so a structural
+mistake (a block opener without a body, an `else` that closes nothing, an
+unbalanced quote, a stray tab) is only found on the live server - and a
+parse error takes the WHOLE file down, including the shared helpers that
+the other three sword scripts call.
+
+There is no Java toolchain in this checkout, so the real Skript parser
+cannot be run here.  This lint checks the SHAPE of the scripts instead:
+
+  * no tab characters and no trailing whitespace
+  * every indentation is a multiple of four spaces
+  * every string literal is balanced
+  * every block opener ("... :") is followed by a deeper indented body
+  * every "else" / "elif" closes an "if" that sits at the same level
+
+That is not a parser, but it catches the mistakes that actually break a
+deployment, and it runs on every machine.
+
+Usage:
+    python3 tools/lint_skript_structure.py [ROOT_DIR]
+
+Exit codes: 0 = ok, 1 = problems found, 2 = missing files.
+"""
+
+import io
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_ROOT = os.path.dirname(HERE)
+
+SCRIPT_SET = [
+    "00_tokira_shared.sk",
+    "01_magma_cleaver (2).sk",
+    "02_gale_rapier (1).sk",
+    "03_venom_fang.sk",
+    "06_brine_cutlass.sk",
+]
+
+
+def read(path):
+    with io.open(path, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+def lint(name, lines, problems):
+    ind = [len(l) - len(l.lstrip(" ")) if l.strip() else -1 for l in lines]
+
+    for i, line in enumerate(lines, 1):
+        if "\t" in line:
+            problems.append("%s:%d tab character" % (name, i))
+        if line != line.rstrip():
+            problems.append("%s:%d trailing whitespace" % (name, i))
+        if line.strip() and ind[i - 1] % 4 != 0:
+            problems.append("%s:%d indentation %d is not a multiple of 4"
+                            % (name, i, ind[i - 1]))
+
+    for i, line in enumerate(lines, 1):
+        s = line.strip()
+        if s.startswith("#"):
+            continue
+        n, j = 0, 0
+        while j < len(line):
+            if line[j] == "\\":
+                j += 2
+                continue
+            if line[j] == '"':
+                n += 1
+            j += 1
+        if n % 2 != 0:
+            problems.append("%s:%d unbalanced quotes: %s" % (name, i, s[:70]))
+
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if not s or s.startswith("#") or not s.endswith(":") or s.endswith("::"):
+            continue
+        nxt = None
+        for j in range(i + 1, len(lines)):
+            if lines[j].strip() == "":
+                continue
+            nxt = j
+            break
+        if nxt is None:
+            continue
+        if ind[nxt] <= ind[i]:
+            problems.append("%s:%d block opener has no deeper body: %s"
+                            % (name, i + 1, s[:60]))
+
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if not (s.startswith("else") or s.startswith("elif")):
+            continue
+        level = ind[i]
+        owner = None
+        for j in range(i - 1, -1, -1):
+            if ind[j] == -1:
+                continue
+            if ind[j] < level:
+                break
+            if ind[j] == level:
+                cand = lines[j].strip()
+                if cand.endswith(":") and (cand.startswith("if ")
+                                           or cand.startswith("else")
+                                           or cand.startswith("elif")):
+                    owner = cand
+                break
+        if owner is None:
+            problems.append("%s:%d else/elif without an if at the same level: %s"
+                            % (name, i + 1, s[:60]))
+
+
+def main(argv):
+    root = os.path.abspath(argv[1]) if len(argv) > 1 else DEFAULT_ROOT
+    problems = []
+    checked = 0
+    for s in SCRIPT_SET:
+        p = os.path.join(root, s)
+        if not os.path.exists(p):
+            print("MISSING %s" % p)
+            return 2
+        lint(s, read(p).split("\n"), problems)
+        checked += 1
+
+    print("=" * 78)
+    print("TOKIRA SCRIPT SET - STRUCTURAL LINT")
+    print("=" * 78)
+    print("root: %s" % root)
+    print("files: %d" % checked)
+    print()
+    if problems:
+        print("PROBLEMS (%d):" % len(problems))
+        for p in problems:
+            print("  [!!] %s" % p)
+        print()
+        print("RESULT: FAILED")
+        return 1
+    print("NO PROBLEMS FOUND")
+    print()
+    print("RESULT: OK")
+    print("  * no tabs, no trailing whitespace, indentation in steps of four")
+    print("  * every string literal is balanced")
+    print("  * every block opener has a body")
+    print("  * every else/elif closes an if at its own level")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

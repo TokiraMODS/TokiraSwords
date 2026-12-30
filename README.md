@@ -46,15 +46,42 @@ Every authentic sword now carries a **stable marker** in its
   never set it - so an ordinary sword can never become a Tokira sword.
 * `tokira_sword_id(player)` in `00_tokira_shared.sk` is the **only** place
   that decides which sword a player holds; all twelve ability gates use it.
+  It reads the marker and nothing else - not the display name, not the lore,
+  not the repair cost.
 * Swords are handed out through `tokira_sword_item("<id>")`, the single
   issuance path. Any new shop or reward that hands out a Tokira sword must
   use that helper as well, so the sword carries the very same marker.
-* **Existing swords keep their abilities.** The swords that were issued
-  before the marker existed only had a display name, so they are migrated
-  once: on join, on `/skript reload` and the first time they are held, a
-  sword whose display name is *exactly* the authentic name (`&6Magma
-  Cleaver`, colour prefix included) gets the marker. After that the name is
-  never consulted again.
+* **A display name never decides anything.** A name is player controlled -
+  an anvil writes any name a player likes - so the scripts never compare a
+  name with anything. A name is only ever *written* (when a sword is
+  issued) and only ever *printed* (in the operator report `/tokira
+  inspect`). `tools/check_skript_functions.py --strict` fails the build if
+  a name comparison ever comes back.
+* **Existing swords are kept by a controlled migration.** The swords that
+  were issued before the marker existed were plain `iron sword named ...`
+  items, so their display name is the only thing that tells them apart from
+  an ordinary sword - and a player controlled name cannot be used as
+  evidence. They are therefore migrated by an operator, who looks at the
+  inventory and states the slot and the sword:
+
+  | Command | What it does |
+  |---|---|
+  | `/tokira-window open` | opens the migration window (operators only) |
+  | `/tokira inspect <player>` | lists every slot of the player with its marker |
+  | `/tokira-migrate <player> <sword id> <slot>` | stamps the marker into that one slot |
+  | `/tokira-window close` | closes the window and prints the audit summary |
+
+  The migration never looks at the display name: it works on a slot number
+  and a sword id that the **operator** states, and the server writes the
+  unforgeable marker into that exact item. A player can neither open the
+  window nor pick a slot, so a renamed ordinary sword can never be
+  certified. Every migration is written to the audit log
+  `{tokira.migration.log}`.
+
+  If an item cannot be certified, the sword is simply reissued with
+  `/magmacleaver give <player>` (and its three sisters) - that path writes
+  the very same marker, so a reissued sword is indistinguishable from a
+  migrated one.
 
 ## Damage
 

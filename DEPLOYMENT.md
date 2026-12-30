@@ -52,10 +52,20 @@ python3 tools/deploy_tokira.py --target /path/to/plugins/Skript/scripts --no-rel
 The tool
 
 1. runs the checker in strict mode and aborts if the source set is broken,
-2. disables stale or duplicate copies in the target directory with the leading
+2. runs the behavioural verification of the sword identity and the
+   structural lint of the scripts, and aborts if either fails,
+3. disables stale or duplicate copies in the target directory with the leading
    `-` prefix,
-3. copies all five files,
-4. reloads **all** scripts (`skript reload`).
+4. copies all five files,
+5. reloads **all** scripts (`skript reload`).
+
+The three local checks can also be run on their own:
+
+```bash
+python3 tools/check_skript_functions.py --strict   # namespaces + gameplay + anti forgery
+python3 tools/verify_sword_identity.py              # the behaviour of the identity rules
+python3 tools/lint_skript_structure.py              # the shape of the scripts
+```
 
 ### 2.2 By hand
 
@@ -66,10 +76,11 @@ server never needs them.
 | Upload to the server | Stays local |
 |---|---|
 | `00_tokira_shared.sk` | `tools/check_skript_functions.py` |
-| `01_magma_cleaver (2).sk` | `tools/deploy_tokira.py` |
-| `02_gale_rapier (1).sk` | `README.md`, `DEPLOYMENT.md` |
-| `03_venom_fang.sk` | `custom_swords_abilities_and_cooldowns-v2.txt` |
-| `06_brine_cutlass.sk` | |
+| `01_magma_cleaver (2).sk` | `tools/verify_sword_identity.py` |
+| `02_gale_rapier (1).sk` | `tools/lint_skript_structure.py` |
+| `03_venom_fang.sk` | `tools/deploy_tokira.py` |
+| `06_brine_cutlass.sk` | `README.md`, `DEPLOYMENT.md` |
+| | `custom_swords_abilities_and_cooldowns-v2.txt` |
 
 Server side you need **Skript 2.12+** and **SkBee**. Nothing else -
 DisplayEntityUtils and PacketEvents are not used any more.
@@ -120,6 +131,10 @@ currently be accepted. Use it to verify the ultimate path.
 | 11 | Magma angle | the overhead cleave starts at -140 deg and ends at +45 deg |
 | 12 | Rename proof | rename an authentic sword at an anvil (any name): all three abilities must keep working |
 | 13 | No forged powers | rename an ordinary sword to `Magma Cleaver`: it must keep **no** ability at all |
+| 13a | No forged powers with the prefix | rename an ordinary sword to `&6Magma Cleaver` (the authentic name with its colour prefix, typed with a real `&` or `§`): it must keep **no** ability at all |
+| 13b | No forged powers inside a name | rename an ordinary sword to `Tokira Magma Cleaver` or `Magma Cleaver of Doom`: it must keep **no** ability at all |
+| 14 | Legacy migration | `/tokira-window open`, then `/tokira inspect <player>`, then `/tokira-migrate <player> magma_cleaver <slot>`: the sword in that slot keeps its three abilities after the command, and `/tokira-window close` reports the audit |
+| 14a | The migration is not forgeable | `/tokira-migrate <player> magma_cleaver <slot>` while the window is closed: the command must be refused and the item must stay unmarked |
 
 ### The sword marker
 
@@ -135,9 +150,36 @@ their display name:
 
 `tokira_sword_item("<id>")` in `00_tokira_shared.sk` is the single issuance
 path - every sword that is handed out must come from it (that includes a shop
-or a reward). A sword that was issued **before** the marker existed only had
-a display name; it is migrated automatically on join, on `/skript reload` and
-the first time it is held, and from then on the marker decides.
+or a reward). A sword that was issued **before** the marker existed was a
+plain `iron sword named ...` item, so its display name is the only thing
+that told it apart from an ordinary sword - and a display name is player
+controlled, so it cannot be used as evidence. Those swords are therefore
+migrated by an operator, one slot at a time (see below).
+
+### Migrating the swords that were issued before the marker
+
+There is **no** automatic migration: a name comparison would let a player
+forge a sword simply by typing the authentic name at an anvil. The
+migration is a controlled, audited, operator driven operation:
+
+| Step | Command | Notes |
+|---|---|---|
+| 1 | `/tokira-window open` | operators and console only; the window has to be open for a migration to run |
+| 2 | `/tokira inspect <player>` | prints every slot of the player with the display name and the marker |
+| 3 | `/tokira-migrate <player> <sword id> <slot>` | stamps the marker into that one slot |
+| 4 | `/tokira-window close` | closes the window and prints the number of migrations |
+
+* The sword id is `magma_cleaver`, `gale_rapier`, `venom_fang` or
+  `brine_cutlass`.
+* The slot number is the one from the inspect report: `0-8` hotbar, `9-35`
+  inventory, `36-39` armour, `40` off hand, `41` main hand.
+* The migration refuses an empty slot, a slot that already carries a marker
+  and a slot that does not hold a sword.
+* Every migration is appended to the audit log `{tokira.migration.log}`;
+  `/tokira-window status` prints it.
+* An item that cannot be certified is simply reissued:
+  `/magmacleaver give <player>` (and its three sisters). A reissued sword
+  carries the very same marker as a migrated one.
 
 ## 4. Troubleshooting
 

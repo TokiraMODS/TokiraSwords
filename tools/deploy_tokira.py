@@ -47,6 +47,8 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 import check_skript_functions as checker  # noqa: E402
+import lint_skript_structure as linter  # noqa: E402
+import verify_sword_identity as verifier  # noqa: E402
 
 SCRIPT_SET = checker.SCRIPT_SET
 SHARED_PROVIDER = checker.SHARED_PROVIDER
@@ -182,6 +184,18 @@ def main():
     rc = checker.main(["check_skript_functions.py", "--strict", ROOT])
     if rc != 0:
         print("ERROR: the source set does not pass the checker - nothing deployed.")
+        return 1
+    # The identity of a sword has to be the unforgeable marker and nothing
+    # else, so the behavioural verification runs before every deployment.
+    rc = verifier.main(["verify_sword_identity.py", ROOT])
+    if rc != 0:
+        print("ERROR: the sword identity verification failed - nothing deployed.")
+        return 1
+    # The real Skript parser is not available here, so the shape of the
+    # scripts is checked instead - a parse error takes a whole file down.
+    rc = linter.main(["lint_skript_structure.py", ROOT])
+    if rc != 0:
+        print("ERROR: the structural lint failed - nothing deployed.")
         return 1
 
     # ---- 2. find stale / duplicate copies ----------------------------------

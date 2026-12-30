@@ -456,6 +456,26 @@ def main(argv):
                 return out
             return None
 
+        def command_block_of(text, cmd_name):
+            """Return the body lines of a top level command definition."""
+            lines = text.split("\n")
+            pat = re.compile(r"^command\s+/?%s\b" % re.escape(cmd_name))
+            for i, line in enumerate(lines):
+                if not line or line[0].isspace():
+                    continue
+                if not pat.match(line):
+                    continue
+                out = []
+                for l2 in lines[i + 1:]:
+                    if l2.strip() == "":
+                        out.append(l2)
+                        continue
+                    if not l2[0].isspace():
+                        break
+                    out.append(l2)
+                return out
+            return None
+
         # --- cooldowns (authoritative table) --------------------------------
         spec = [
             ("01_magma_cleaver (2).sk", "magma_cleaver", 5, 12, 45),
@@ -676,12 +696,160 @@ def main(argv):
             if "magma_hurt(" not in texts[sname]:
                 fail("%s: the script never calls magma_hurt" % sname)
 
+        # =====================================================================
+        #  ANTI FORGERY INVARIANTS
+        #
+        #  The identity of a Tokira sword is the custom model data marker
+        #  and NOTHING else.  A display name is player controlled (an anvil
+        #  writes any name a player likes onto an item), so a name must
+        #  never decide whether an item is a Tokira sword - not for the
+        #  abilities and not for the migration of the legacy swords.
+        #
+        #  These checks are what keeps that property from silently rotting:
+        #  they fail the build as soon as a name comparison comes back, or
+        #  as soon as one of the four identities stops being distinct.
+        # =====================================================================
+        shared_raw = read(os.path.join(root, SHARED_PROVIDER))
+        # The raw source keeps the string literals, which the anti forgery
+        # checks need: they look for the sword ids inside the conditions.
+        raw_texts = {s: read(os.path.join(root, s)) for s in SCRIPT_SET}
+
+        # --- 1. a display name may only ever be PRINTED --------------------
+        # The check runs on the raw source, because the name has to be found
+        # inside the printed string.  A name that is read by a "send" is
+        # harmless - it only shows the operator what the item looks like.
+        print_stmt = re.compile(
+            r"^\s*(send|broadcast|message|action\s*bar|tell)\b", re.IGNORECASE)
+        for sname in SCRIPT_SET:
+            raw = read(os.path.join(root, sname))
+            for lineno, line in enumerate(raw.split("\n"), 1):
+                st = line.strip()
+                if st.startswith("#"):
+                    continue
+                if "name of" not in line:
+                    continue
+                if not print_stmt.match(st):
+                    fail("%s:%d: a display name is read outside a print statement "
+                         "- a player controlled name must never decide the "
+                         "identity of an item (%s)" % (sname, lineno, st))
+
+        # --- 2. the four identities have to be distinct --------------------
+        marker_body = "\n".join(block_of(shared_raw, "tokira_marker") or [])
+        if not marker_body:
+            fail("%s: the marker table tokira_marker is missing" % SHARED_PROVIDER)
+        else:
+            wanted = {"magma_cleaver": 91001,
+                      "gale_rapier": 91002,
+                      "venom_fang": 91003,
+                      "brine_cutlass": 91004}
+            seen_markers = {}
+            for sid, want in wanted.items():
+                pat = (re.escape('if {_id} is "%s":' % sid) +
+                       r"\s*\n\s*return (\d+)")
+                m = re.search(pat, marker_body)
+                if not m:
+                    fail("%s: the marker of %s is missing" % (SHARED_PROVIDER, sid))
+                    continue
+                got = int(m.group(1))
+                if got != want:
+                    fail("%s: the marker of %s is %d, expected %d"
+                         % (SHARED_PROVIDER, sid, got, want))
+                if got in seen_markers:
+                    fail("%s: %s and %s share the marker %d - the four "
+                         "identities have to be distinct"
+                         % (SHARED_PROVIDER, seen_markers[got], sid, got))
+                seen_markers[got] = sid
+
+        # --- 3. the id of the held sword may only read the marker ---------
+        id_body = "\n".join(block_of(shared_raw, "tokira_sword_id") or [])
+        if not id_body:
+            fail("%s: tokira_sword_id is missing" % SHARED_PROVIDER)
+        else:
+            if "tokira_item_id(" not in id_body and "tokira_marker_id(" not in id_body:
+                fail("%s: tokira_sword_id does not read the custom model data "
+                     "marker - the identity has to come from the marker"
+                     % SHARED_PROVIDER)
+            for forbidden in ("name of", "lore", "repair cost", "enchantment"):
+                if forbidden in id_body.lower():
+                    fail("%s: tokira_sword_id reads '%s' - the identity of a "
+                         "sword may only come from the marker"
+                         % (SHARED_PROVIDER, forbidden))
+
+        # --- 4. the rejected name based helpers must stay gone ------------
+        for gone in ("tokira_name_is_authentic", "tokira_legacy_id",
+                     "tokira_sword_name", "tokira_migrate_player",
+                     "tokira_migrate_slot"):
+            if gone in defs[SHARED_PROVIDER]:
+                fail("%s: %s still exists - a display name must never be "
+                     "used to identify or to migrate a sword"
+                     % (SHARED_PROVIDER, gone))
+            for sname in SCRIPT_SET:
+                if gone in texts[sname]:
+                    fail("%s: %s still exists" % (sname, gone))
+
+        # --- 5. all twelve ability gates have to use the shared gate ------
+        for sname, sid in (("01_magma_cleaver (2).sk", "magma_cleaver"),
+                           ("02_gale_rapier (1).sk", "gale_rapier"),
+                           ("03_venom_fang.sk", "venom_fang"),
+                           ("06_brine_cutlass.sk", "brine_cutlass")):
+            n = raw_texts[sname].count("tokira_sword_id(player)")
+            if n != 3:
+                fail("%s: %d ability gates call tokira_sword_id(player), "
+                     "expected 3 (primary, secondary, ultimate)" % (sname, n))
+            if 'tokira_sword_id(player) is "%s"' % sid not in raw_texts[sname]:
+                fail("%s: the ability gates do not test for %s" % (sname, sid))
+
+        # --- 6. every issuance has to go through the one constructor ------
+        for sname in SCRIPT_SET:
+            for m in re.finditer(r"give\s+[^:\n]*iron sword", raw_texts[sname]):
+                fail("%s: a sword is given without the marker (%s) - every "
+                     "issued sword has to come from tokira_sword_item()"
+                     % (sname, m.group(0).strip()))
+        for sname, sid in (("01_magma_cleaver (2).sk", "magma_cleaver"),
+                           ("02_gale_rapier (1).sk", "gale_rapier"),
+                           ("03_venom_fang.sk", "venom_fang"),
+                           ("06_brine_cutlass.sk", "brine_cutlass")):
+            if 'give tokira_sword_item("%s")' % sid not in raw_texts[sname]:
+                fail("%s: the issuance does not use tokira_sword_item(\"%s\")"
+                     % (sname, sid))
+
+        # --- 7. the migration has to be controlled and name blind ---------
+        mig_body = "\n".join(command_block_of(shared_raw, "tokira-migrate") or [])
+        if not mig_body:
+            fail("%s: the controlled migration command /tokira-migrate is "
+                 "missing - the legacy swords need a server side migration"
+                 % SHARED_PROVIDER)
+        else:
+            if "name of" in mig_body.lower():
+                fail("%s: the migration reads a display name - the player "
+                     "would be able to decide which item is authentic"
+                     % SHARED_PROVIDER)
+            if "sender is not op" not in mig_body:
+                fail("%s: the migration is not restricted to operators"
+                     % SHARED_PROVIDER)
+            if "{tokira.migration.open}" not in mig_body:
+                fail("%s: the migration does not require the migration window "
+                     "to be open" % SHARED_PROVIDER)
+            if "tokira_stamp(" not in mig_body:
+                fail("%s: the migration does not write the marker"
+                     % SHARED_PROVIDER)
+            if "tokira.migration.log" not in mig_body:
+                fail("%s: the migration is not audited" % SHARED_PROVIDER)
+        if "command /tokira-window" not in shared_raw:
+            fail("%s: the migration window command /tokira-window is missing"
+                 % SHARED_PROVIDER)
+
         if nonlocal_ok[0]:
             print("  [ok] cooldowns, magma angle, 29 part models, Shift+F,")
             print("       armour proof attacker aware damage, the damage table,")
             print("       cutscene prop cleanup, victim based cleanup, scan")
             print("       free animation loops, per wave hit bookkeeping and")
             print("       golden apple heart removal")
+            print("  [ok] anti forgery: a display name is only ever printed,")
+            print("       the four markers are distinct, tokira_sword_id reads")
+            print("       the marker only, the name based helpers stay gone,")
+            print("       all twelve gates use the shared gate and every sword")
+            print("       is issued through tokira_sword_item()")
         else:
             print()
             print("RESULT: FAILED (strict)")

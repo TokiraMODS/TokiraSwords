@@ -571,6 +571,13 @@ function tokira_ult_gate(p: player, id: text) :: boolean:
 #      * renaming an authentic sword REMOVED its abilities, and
 #      * renaming an ordinary sword to "Magma Cleaver" ADDED them.
 #
+#  A FIRST attempt at the fix kept the old swords working by MIGRATING them
+#  when their display name was exactly the authentic name.  That is still
+#  forgeable: a player types the authentic name (with its "&6" prefix) at an
+#  anvil and the migration stamps the marker onto an ordinary sword.  A
+#  player controlled text can therefore never decide anything about the
+#  identity of an item - not the abilities and not the migration.
+#
 #  THE FIX
 #  ------------------------------------------------------------------
 #  Every authentic Tokira sword carries a STABLE MARKER in its custom model
@@ -623,40 +630,21 @@ function tokira_marker_id(marker: number) :: text:
     return ""
 
 
-# The authentic DISPLAY NAME of a Tokira sword, exactly as the server writes
-# it onto the item ("&6Magma Cleaver" and friends).
+# =============================================================================
+#  WHY THERE IS NO NAME BASED IDENTITY ANY MORE
+# ------------------------------------------------------------------
+#  The display name of an item is PLAYER CONTROLLED.  An anvil writes any
+#  name a player likes onto an item, including the exact authentic name of
+#  a Tokira sword with its colour prefix ("&6Magma Cleaver").  A player
+#  controlled text can therefore NEVER decide whether an item is a Tokira
+#  sword - not for the abilities and not for the migration of the swords
+#  that were issued before the marker existed.
 #
-# The name is used for ONE thing only: the one time migration of the swords
-# that were issued before the marker existed.  It never decides whether a
-# sword is authentic - the marker does that.
-function tokira_sword_name(id: text) :: text:
-    if {_id} is "magma_cleaver":
-        return "&6Magma Cleaver"
-    if {_id} is "gale_rapier":
-        return "&bGale Rapier"
-    if {_id} is "venom_fang":
-        return "&aVenom Fang"
-    if {_id} is "brine_cutlass":
-        return "&bBrine Cutlass"
-    return ""
-
-
-# TRUE when the given display name is EXACTLY the authentic name of the
-# given sword.  The colour prefix belongs to the comparison, so an ordinary
-# sword that was renamed at an anvil to plain "Magma Cleaver" does NOT match
-# here and keeps no abilities.
-function tokira_name_is_authentic(item_name: text, id: text) :: boolean:
-    if {_item_name} is "":
-        return false
-    set {_n} to tokira_sword_name({_id})
-    if {_n} is "":
-        return false
-    if {_n} is {_item_name}:
-        return true
-    # the same name with a real section sign instead of the "&" prefix
-    if replace first "&" with "§" in {_n} is {_item_name}:
-        return true
-    return false
+#  The identity of a sword is the custom model data marker and nothing else.
+#  The display name is only ever WRITTEN (by tokira_sword_item, when a sword
+#  is issued) and only ever PRINTED (by the operator report /tokira
+#  inspect).  It is never compared with anything.
+# =============================================================================
 
 
 # The authentic Tokira sword: the authentic display name PLUS the stable
@@ -705,54 +693,18 @@ function tokira_slot_item(s: itemtype) :: itemtype:
     return {_s}
 
 
-# The Tokira id of a LEGACY sword - a sword that was issued BEFORE the
-# marker existed, so that it only carries the authentic display name.
-# "" when the item is not a legacy Tokira sword.
-function tokira_legacy_id(item: itemtype) :: text:
-    if tokira_item_marker({_item}) is not 0:
-        return ""                    # already a marked sword
-    set {_name} to name of {_item}
-    if {_name} is not set:
-        return ""
-    if tokira_name_is_authentic({_name}, "magma_cleaver"):
-        return "magma_cleaver"
-    if tokira_name_is_authentic({_name}, "gale_rapier"):
-        return "gale_rapier"
-    if tokira_name_is_authentic({_name}, "venom_fang"):
-        return "venom_fang"
-    if tokira_name_is_authentic({_name}, "brine_cutlass"):
-        return "brine_cutlass"
-    return ""
-
-
-# Migrates ONE inventory slot of a player: a legacy sword (issued before the
-# marker existed) gets the stable marker, so that its abilities no longer
-# depend on its display name.
-function tokira_migrate_slot(p: player, i: number):
-    set {_item} to tokira_slot_item(slot {_i} of inventory of {_p})
-    set {_legacy} to tokira_legacy_id({_item})
-    if {_legacy} is "":
-        return
-    tokira_stamp({_item}, {_legacy})
-    # the item of a slot is a copy, so it has to be written back
-    set slot {_i} of inventory of {_p} to {_item}
-
-
-# Migrates every legacy sword in the inventory of a player.
-function tokira_migrate_player(p: player):
-    if {_p} is not online:
-        return
-    # 0 - 8 is the hotbar, 9 - 35 the rest of the main inventory
-    loop 36 times:
-        tokira_migrate_slot({_p}, loop-number - 1)
+# The Tokira id of an ITEM.  The marker is the ONLY thing that is read -
+# the display name, the lore and the repair cost are never consulted.
+function tokira_item_id(item: itemtype) :: text:
+    return tokira_marker_id(tokira_item_marker({_item}))
 
 
 # The sword id of the item the player currently holds in the main hand.
 #
-# The decision is made on the STABLE MARKER only - the display name is
-# never consulted for it.  A sword that was issued before the marker
-# existed (a legacy sword) is upgraded to the marker once, so that it keeps
-# its abilities from then on, no matter how it is renamed afterwards.
+# The decision is made on the STABLE MARKER only.  A sword that was issued
+# before the marker existed is NOT recognised here: it has to be certified
+# by an operator (see the controlled migration below), because its display
+# name is player controlled and cannot prove anything.
 #
 # Returns an empty text when the player holds no Tokira sword.
 function tokira_sword_id(p: player) :: text:
@@ -761,32 +713,102 @@ function tokira_sword_id(p: player) :: text:
     set {_tool} to tool of {_p}
     if {_tool} is not set:
         return ""
-    set {_item} to tokira_slot_item(tool of {_p})
-    # 1) the stable marker decides
-    set {_id} to tokira_marker_id(tokira_item_marker({_item}))
-    if {_id} is not "":
-        return {_id}
-    # 2) a legacy sword (issued before the marker existed) is upgraded once
-    set {_legacy} to tokira_legacy_id({_item})
-    if {_legacy} is not "":
-        tokira_stamp({_item}, {_legacy})
+    return tokira_item_id({_tool})
+
+
+# =============================================================================
+#  CONTROLLED MIGRATION OF THE LEGACY SWORDS
+# =============================================================================
+#  The swords that were issued BEFORE the marker existed are plain
+#  "iron sword named ..." items.  Their display name is the ONLY thing that
+#  tells them apart from an ordinary sword - and a display name is written
+#  by the player at an anvil, so it cannot be used as evidence.
+#
+#  Those swords are therefore kept by a CONTROLLED migration instead of by
+#  a name comparison:
+#
+#    1. an operator opens the migration window   (/tokira-window open)
+#    2. the operator inspects the player          (/tokira inspect <player>)
+#    3. the operator names the slot and the sword
+#       (/tokira-migrate <player> <sword id> <slot>)
+#    4. the server writes the marker into that exact item and appends a
+#       line to the audit log
+#    5. the operator closes the window again     (/tokira-window close)
+#
+#  The player never gets to say which of their items is authentic, so the
+#  migration cannot be forged: an ordinary sword that was renamed to
+#  "Magma Cleaver" is only migrated when an operator explicitly picks that
+#  slot, and a player can never pick it themselves.
+#
+#  If the operator cannot certify an item, the sword is simply reissued
+#  with /magmacleaver give <player> (and its three sisters) - that path
+#  writes the very same marker, so a reissued sword is indistinguishable
+#  from a migrated one.
+# =============================================================================
+
+
+# The number of a slot a player can hold a sword in.
+#   0 - 35   hotbar and main inventory
+#   36 - 39  the armour slots (36 boots, 37 leggings, 38 chestplate,
+#            39 helmet)
+#   40       the off hand
+#   41       the main hand (the item the player is holding)
+function tokira_slot_valid(i: number) :: boolean:
+    if {_i} < 0:
+        return false
+    if {_i} > 41:
+        return false
+    return true
+
+
+# The item in a slot of a player, as a copy that can be modified.
+# "air" when the slot is empty.
+function tokira_slot_of(p: player, i: number) :: itemtype:
+    if {_i} is 41:
+        set {_tool} to tool of {_p}
+        if {_tool} is not set:
+            return air
+        return {_tool}
+    set {_slot} to slot {_i} of inventory of {_p}
+    if {_slot} is not set:
+        return air
+    return tokira_slot_item({_slot})
+
+
+# Writes an item back into a slot of a player.
+function tokira_slot_set(p: player, i: number, item: itemtype):
+    if {_i} is 41:
         set tool of {_p} to {_item}
-        return {_legacy}
-    return ""
+        return
+    set slot {_i} of inventory of {_p} to {_item}
 
 
-# The legacy swords of a player are migrated as soon as the player joins, so
-# that the swords that were issued before the marker existed keep their
-# abilities.
-on join:
-    tokira_migrate_player(player)
+# The label of a slot number, for the operator report.
+function tokira_slot_label(i: number) :: text:
+    if {_i} < 9:
+        return "hotbar %{_i}%"
+    if {_i} < 36:
+        return "inventory %{_i}%"
+    if {_i} is 36:
+        return "boots"
+    if {_i} is 37:
+        return "leggings"
+    if {_i} is 38:
+        return "chestplate"
+    if {_i} is 39:
+        return "helmet"
+    if {_i} is 40:
+        return "off hand"
+    return "main hand"
 
 
-# The same after a /skript reload: the players who are online right now do
-# not join again, so their legacy swords would keep the old behaviour.
-on load:
-    loop all players:
-        tokira_migrate_player(loop-player)
+# TRUE when the item is a sword of any material.  The material is server
+# side data of the item, not a player controlled text, so this is a safe
+# guard against certifying the wrong slot.
+function tokira_item_is_sword(item: itemtype) :: boolean:
+    if "%type of {_item}%" contains "sword":
+        return true
+    return false
 
 # =============================================================================
 #  DIAGNOSTIC COMMAND  (/tokira status <player>)
@@ -798,11 +820,11 @@ on load:
 # =============================================================================
 
 command /tokira <text> <player>:
-    usage: /tokira status <player>
+    usage: /tokira status <player> | /tokira inspect <player>
     executable by: players and console
     trigger:
-        if arg-1 is not "status":
-            send "&cUsage: /tokira status <player>" to sender
+        if arg-1 is not "status" and arg-1 is not "inspect":
+            send "&cUsage: /tokira status <player> | /tokira inspect <player>" to sender
             stop
         if sender is a player:
             if sender is not op:
@@ -811,6 +833,27 @@ command /tokira <text> <player>:
         set {_p} to arg-2
         if {_p} is not online:
             send "&cThat player is not online." to sender
+            stop
+        if arg-1 is "inspect":
+            # The report the operator uses to find the legacy swords of a
+            # player.  It only READS the items.  The display name is printed
+            # so that the operator can recognise the sword - it is never
+            # compared with anything, and nothing in this report can make
+            # an item a Tokira sword.
+            send "&6=== TOKIRA INVENTORY: %{_p}% ===" to sender
+            send "&7The marker column shows the identity the server trusts." to sender
+            loop 42 times:
+                set {_i} to loop-number - 1
+                set {_item} to tokira_slot_of({_p}, {_i})
+                if {_item} is air:
+                    continue
+                set {_label} to tokira_slot_label({_i})
+                set {_mid} to tokira_item_id({_item})
+                if {_mid} is not "":
+                    send "&7%{_label}% &8| &f%name of {_item}% &8| &atokira &7(%{_mid}%)" to sender
+                else:
+                    send "&7%{_label}% &8| &f%name of {_item}% &8| &7no marker" to sender
+            send "&7Certify a legacy sword with /tokira-migrate %{_p}% <sword id> <slot>." to sender
             stop
         set {_sid} to tokira_sword_id({_p})
         send "&6=== TOKIRA STATUS: %{_p}% ===" to sender
@@ -867,3 +910,101 @@ command /tokira <text> <player>:
             send "&7Shift+F ultimate: &aready to arm" to sender
         else:
             send "&7Shift+F ultimate: &cblocked (see the reason above)" to sender
+
+
+# =============================================================================
+#  CONTROLLED MIGRATION COMMANDS
+# =============================================================================
+#  /tokira-window <open|close|status>    opens and closes the migration window
+#  /tokira-migrate <player> <id> <slot>  certifies ONE slot of ONE player
+#
+#  Both commands are for operators only, and the migration additionally
+#  requires the window to be open.  The window is closed again as soon as
+#  the legacy swords are migrated, so the certification path is not left
+#  open on the live server.
+#
+#  The migration never looks at the display name of the item.  It works on
+#  a SLOT NUMBER and a SWORD ID that the operator states, and the server
+#  writes the unforgeable marker into that exact item.  A player therefore
+#  cannot turn an ordinary sword into a Tokira sword, not even by renaming
+#  it to the authentic name.
+# =============================================================================
+command /tokira-window <text>:
+    usage: /tokira-window <open|close|status>
+    executable by: players and console
+    trigger:
+        if sender is a player:
+            if sender is not op:
+                send "&cOnly operators can control the migration window." to sender
+                stop
+        if {tokira.migration.count} is not set:
+            set {tokira.migration.count} to 0
+        if arg-1 is "open":
+            set {tokira.migration.open} to true
+            send "&aThe legacy migration window is OPEN." to sender
+            send "&7Every migration is written to the audit log." to sender
+            stop
+        if arg-1 is "close":
+            set {tokira.migration.open} to false
+            send "&eThe legacy migration window is CLOSED." to sender
+            send "&7Migrations performed: %{tokira.migration.count}%" to sender
+            stop
+        if arg-1 is "status":
+            if {tokira.migration.open} is true:
+                send "&aThe legacy migration window is OPEN." to sender
+            else:
+                send "&7The legacy migration window is CLOSED." to sender
+            send "&7Migrations performed: %{tokira.migration.count}%" to sender
+            send "&7Audit log:" to sender
+            loop {tokira.migration.log::*}:
+                send "&8%loop-value%" to sender
+            stop
+        send "&cUsage: /tokira-window <open|close|status>" to sender
+
+
+command /tokira-migrate <player> <text> <number>:
+    usage: /tokira-migrate <player> <magma_cleaver|gale_rapier|venom_fang|brine_cutlass> <slot>
+    executable by: players and console
+    trigger:
+        if sender is a player:
+            if sender is not op:
+                send "&cOnly operators can migrate the legacy swords." to sender
+                stop
+        set {_p} to arg-1
+        set {_id} to arg-2
+        set {_slot} to arg-3
+        if tokira_marker({_id}) is 0:
+            send "&cUnknown sword id '%{_id}%'." to sender
+            send "&7Use magma_cleaver, gale_rapier, venom_fang or brine_cutlass." to sender
+            stop
+        if {tokira.migration.open} is not true:
+            send "&cThe migration window is closed." to sender
+            send "&7Open it with /tokira-window open first." to sender
+            stop
+        if tokira_slot_valid({_slot}) is false:
+            send "&cInvalid slot number." to sender
+            send "&7Use 0-35 for the hotbar and the inventory, 36-39 for the" to sender
+            send "&7armour, 40 for the off hand and 41 for the main hand." to sender
+            stop
+        set {_item} to tokira_slot_of({_p}, {_slot})
+        if {_item} is air:
+            send "&cThat slot is empty." to sender
+            stop
+        set {_existing} to tokira_item_marker({_item})
+        if {_existing} is not 0:
+            set {_existing_id} to tokira_marker_id({_existing})
+            if {_existing_id} is {_id}:
+                send "&7That slot already carries the %{_id}% marker - nothing to do." to sender
+                stop
+            send "&cThat slot already carries a different Tokira marker (%{_existing_id}%)." to sender
+            send "&cRefusing to overwrite it." to sender
+            stop
+        if tokira_item_is_sword({_item}) is false:
+            send "&cThat slot does not hold a sword - refusing to certify it." to sender
+            stop
+        tokira_stamp({_item}, {_id})
+        tokira_slot_set({_p}, {_slot}, {_item})
+        add 1 to {tokira.migration.count}
+        add "%now% | %uuid of {_p}% | %{_id}% | slot %{_slot}%" to {tokira.migration.log}
+        send "&aCertified slot %{_slot}% of %{_p}% as %{_id}%." to sender
+        send "&7Migrations performed: %{tokira.migration.count}%" to sender
