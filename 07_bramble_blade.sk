@@ -173,12 +173,12 @@ local function bramble_vine(a: location, b: location, t: number, n: number):
 #
 #  The victim is remembered in {bramble.rooted::*} together with the moment
 #  it is released, so the root ends by itself and a dead victim is dropped.
-local function bramble_root(v: entity, seconds: number):
-    apply slowness 255 to {_v} for {_seconds} seconds
+local function bramble_root(v: entity, t: timespan):
+    apply slowness 255 to {_v} for {_t}
     set velocity of {_v} to vector(0, 0, 0)
     add {_v} to {bramble.rooted::*}
     set {_key} to "%uuid of {_v}%"
-    set {bramble.rooted.until.%{_key}%} to now + {_seconds} seconds
+    set {bramble.rooted.until.%{_key}%} to now + {_t}
 
 
 # The root is enforced here, once per tick.  The list is copied first, so
@@ -206,14 +206,25 @@ every 1 tick:
 #  air, and every block is remembered so that it can be taken away again.
 #  The dome is therefore temporary and it never destroys a build.
 local function bramble_dome_ring(c: location, r: number, t: text):
-    set {_inner} to ({_r} - 1) * ({_r} - 1)
+    # The shell between the radius r - 0.5 and the radius r, so the dome
+    # stays hollow and the victim can be seen inside it.
+    set {_inner} to ({_r} - 0.5) * ({_r} - 0.5)
     set {_outer} to {_r} * {_r}
-    set {_x} to 0 - {_r}
-    loop while {_x} <= {_r}:
-        set {_y} to 0 - 1
-        loop while {_y} <= {_r}:
-            set {_z} to 0 - {_r}
-            loop while {_z} <= {_r}:
+    # Skript has no "loop while", so the three axes run over fixed counts:
+    # x and z from -3 to +3 and y from -1 to +3.  The shell test above
+    # throws away everything that does not belong to this ring.
+    set {_i} to 0
+    loop 7 times:
+        add 1 to {_i}
+        set {_x} to {_i} - 4
+        set {_j} to 0
+        loop 5 times:
+            add 1 to {_j}
+            set {_y} to {_j} - 2
+            set {_k} to 0
+            loop 7 times:
+                add 1 to {_k}
+                set {_z} to {_k} - 4
                 set {_d2} to ({_x} * {_x}) + ({_y} * {_y}) + ({_z} * {_z})
                 if {_d2} <= {_outer}:
                     if {_d2} >= {_inner}:
@@ -224,9 +235,6 @@ local function bramble_dome_ring(c: location, r: number, t: text):
                             else:
                                 set block at {_p} to oak_leaves
                             add {_p} to {bramble.dome.%{_t}%::*}
-                add 1 to {_z}
-            add 1 to {_y}
-        add 1 to {_x}
 
 
 # Takes the dome away again and forgets it.
@@ -245,8 +253,10 @@ local function bramble_dome_clear(t: text):
 local function bramble_dome(c: location, t: text):
     add {_t} to {bramble.domes::*}
     set {bramble.dome.expire.%{_t}%} to now + 8 seconds
-    set {_r} to 1
+    # The dome grows ring by ring, so it sprouts out of the ground.
+    set {_r} to 0
     loop 3 times:
+        add 1 to {_r}
         bramble_dome_ring({_c}, {_r}, {_t})
         loop 8 times:
             set {_a} to (random number between 0 and 360)
@@ -427,14 +437,16 @@ on left click:
         set {_hp} to bramble_lerp({_hand}, {_end}, {_fr})
 
         loop {_targets::*}:
-            set {_e} to loop-value
+            # This loop sits inside "loop 12 times", so the plain
+            # loop-value is ambiguous - the element is loop-value-2.
+            set {_e} to loop-value-2
             if {_e} is valid:
                 if distance between location of {_e} and {_hp} <= 1.8:
                     if {_done_bv::%uuid of {_e}%} is not set:
                         set {_done_bv::%uuid of {_e}%} to true
                         if magma_valid(player, {_e}) is true:
                             magma_hurt({_e}, 8, player)
-                            bramble_root({_e}, 2)
+                            bramble_root({_e}, 2 seconds)
                             bramble_burst(location of {_e})
                             play sound "entity.spider.hiss" with volume 1.6 with pitch 0.7 at location of {_e}
                             play sound "entity.player.attack.crit" with volume 1.4 with pitch 1.0 at location of {_e}
@@ -527,7 +539,7 @@ on right click:
                         set {_done_bd::%uuid of {_e}%} to true
                         magma_hurt({_e}, 9, player)
                         apply slowness 2 to {_e} for 6 seconds
-                        bramble_root({_e}, 1)
+                        bramble_root({_e}, 1 second)
                         bramble_burst(location of {_e})
                         play sound "entity.spider.hiss" with volume 1.5 with pitch 0.8 at location of {_e}
 
@@ -611,7 +623,9 @@ on swap hand items:
         # Contact detection.
         set {_near::*} to all players in radius 3.5 around player
         loop {_near::*}:
-            set {_e} to loop-value
+            # This loop sits inside "loop 20 times", so the plain
+            # loop-value is ambiguous - the element is loop-value-2.
+            set {_e} to loop-value-2
             if {_e} is valid:
                 if magma_valid(player, {_e}) is true:
                     set {_hit} to true
@@ -790,7 +804,7 @@ local function bramble_ult(p: player, v: player):
     if {_finish} is true:
         wait 1 tick
         magma_hurt({_v}, 20, {_p})
-        bramble_root({_v}, 2)
+        bramble_root({_v}, 2 seconds)
         apply slowness 2 to {_v} for 5 seconds
         set {_vel} to velocity of {_v}
         set velocity of {_v} to vector((x of {_f}) * 0.5, (y of {_vel}) + 0.9, (z of {_f}) * 0.5)

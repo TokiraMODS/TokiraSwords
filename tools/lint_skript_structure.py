@@ -161,6 +161,42 @@ def lint(name, lines, problems):
                 "%s:%d a numbered argument inside a chained condition is not"
                 " parsed - take it into a variable first: %s" % (name, i + 1, s[:60]))
 
+    # --- the three rules the live server complained about ------------------
+    #
+    #  3. "loop while <condition>" does not exist in Skript.  A loop is
+    #     "loop <expression>", "loop <number> times" or "loop <range>".
+    #  4. A time unit cannot follow a VARIABLE.  "5 seconds" is a valid
+    #     timespan, but "{_seconds} seconds" is NOT - the unit belongs to
+    #     the literal number.  A duration that is only known at runtime has
+    #     to be carried by a timespan variable.
+    #  5. "loop-value" without an index is ambiguous as soon as two loops
+    #     are open at the same time.  The index counts the open loops.
+    loop_stack = []
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        if re.match(r"^loop\s+while\b", s):
+            problems.append("%s:%d 'loop while' does not exist in Skript - "
+                            "use a counted loop" % (name, i + 1))
+        if re.search(r"\{[a-zA-Z_][a-zA-Z0-9_]*\}\s+"
+                     r"(second|seconds|minute|minutes|hour|hours|day|days|"
+                     r"week|weeks|tick|ticks|millisecond|milliseconds)\b", s):
+            problems.append("%s:%d a time unit cannot follow a variable - "
+                            "'{_x} seconds' is not a timespan, use a timespan "
+                            "variable" % (name, i + 1))
+
+        ind = len(line) - len(line.lstrip(" "))
+        while loop_stack and loop_stack[-1] >= ind:
+            loop_stack.pop()
+        if (re.search(r"\bloop-value\b(?!\s*-?\d)", s) and len(loop_stack) > 1):
+            problems.append(
+                "%s:%d a plain loop-value is ambiguous here - %d loops are "
+                "open, use loop-value-2/3/etc.: %s"
+                % (name, i + 1, len(loop_stack), s[:60]))
+        if re.match(r"^loop\s+", s):
+            loop_stack.append(ind)
+
 
 def main(argv):
     root = os.path.abspath(argv[1]) if len(argv) > 1 else DEFAULT_ROOT
@@ -196,6 +232,9 @@ def main(argv):
     print("  * every else/elif closes an if at its own level")
     print("  * every return sits in a function that declares a return type")
     print("  * no numbered argument inside a chained condition")
+    print("  * no 'loop while' (Skript has no such loop)")
+    print("  * no time unit behind a variable ('{_x} seconds' is no timespan)")
+    print("  * no ambiguous plain loop-value inside nested loops")
     return 0
 
 

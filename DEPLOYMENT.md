@@ -245,6 +245,9 @@ migration is a controlled, audited, operator driven operation:
 | the script set does not load at all and the console mentions a damage source | the server runs Skript older than 2.12 - the custom damage source syntax needs Skript 2.12 and Paper 1.20.4+ | check `/skript version`, update Skript, then reload the whole set |
 | the abilities hit but the damage looks far too low | the damage went through `make <attacker> damage <victim> ...` instead of `magma_hurt()` - that path uses the vanilla `minecraft:player_attack` type, which armour reduces | use `magma_hurt(<victim>, <hearts>, <attacker>)` for every hit |
 | display entities are left behind after a cutscene | the cutscene props were never registered for cleanup | every ultimate calls `mc_props_set({_id}, {_props::*})` right after it creates the camera, the puppets and the sword rig |
+| `Can't understand this condition/effect: apply slowness 255 to {_v} for {_seconds} seconds` | a time unit cannot follow a **variable** - `5 seconds` is a timespan, but `{_seconds} seconds` is not | carry the duration in a **timespan** variable (`t: timespan` + `for {_t}`), or write the literal |
+| `Can't understand this loop: 'while {_x} <= {_r}'` | Skript has **no** `loop while` | use a counted loop (`loop 7 times:`) and compute the range by hand |
+| `There are multiple loops that match loop-value` | two loops are open at the same place, so the plain `loop-value` is ambiguous | use `loop-value-2` / `loop-value-3` (the index counts the open loops) |
 
 ## 5. Why "on swap hand items" is the real Shift+F
 
