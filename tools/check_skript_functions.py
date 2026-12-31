@@ -515,6 +515,54 @@ def main(argv):
                 return out
             return None
 
+        # --- every file of the set carries the same bundle id ---------------
+        #  The set is seven files that only work together.  Every file
+        #  prints its bundle id into the console when it loads, so the
+        #  console shows exactly which version of which file is live - a
+        #  half uploaded set is visible at a glance.  The seven ids have
+        #  to be the same one: that is what makes the console line
+        #  meaningful.
+        bundles = {}
+        for sname in SCRIPT_SET:
+            raw = read(os.path.join(root, sname))
+            found = set(re.findall(r"bundle\s+([0-9][0-9A-Za-z.\-]*)", raw))
+            if not found:
+                fail("%s: the file does not name its bundle - the console "
+                     "cannot show which version of it is live" % sname)
+            bundles[sname] = found
+        all_ids = set()
+        for found in bundles.values():
+            all_ids |= found
+        if len(all_ids) > 1:
+            fail("the set carries more than one bundle id (%s) - the seven "
+                 "files do not belong together"
+                 % ", ".join(sorted(all_ids)))
+
+        # --- every file registers itself when it loads --------------------
+        #  The flag is what /tokirastatus reads, so a file that failed to
+        #  parse, that was never uploaded or that is still the old
+        #  version shows up as "NOT LOADED" instead of failing silently.
+        keys = {
+            "00_tokira_shared.sk": "shared",
+            "00_tokira_worldguard_guard.sk": "guard",
+            "01_magma_cleaver (2).sk": "magma_cleaver",
+            "02_gale_rapier (1).sk": "gale_rapier",
+            "03_venom_fang.sk": "venom_fang",
+            "06_brine_cutlass.sk": "brine_cutlass",
+            "07_bramble_blade.sk": "bramble_blade",
+        }
+        for sname, key in keys.items():
+            raw = read(os.path.join(root, sname))
+            if ("{tokira::loaded::%s}" % key) not in raw:
+                fail("%s: the file does not register itself ({tokira::loaded::"
+                     "%s}) - /tokirastatus cannot show whether it is live"
+                     % (sname, key))
+        shared_raw_now = read(os.path.join(root, SHARED_PROVIDER))
+        if "delete {tokira::loaded::*}" not in shared_raw_now:
+            fail("%s: the liveness flags are not cleared on load - a file "
+                 "that is no longer deployed would still look alive"
+                 % SHARED_PROVIDER)
+
         # --- cooldowns (authoritative table) --------------------------------
         spec = [
             ("01_magma_cleaver (2).sk", "magma_cleaver", 5, 12, 45),

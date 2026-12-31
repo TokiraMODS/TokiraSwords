@@ -81,6 +81,88 @@ python3 tools/lint_skript_structure.py              # the shape of the scripts
 
 ### 2.2 By hand
 
+#### The order that matters
+
+1. **Delete the old files on the server first.** Every file of the set has
+   to be replaced, and a file manager that finds an existing name often
+   renames the NEW file to `07_bramble_blade (1).sk` - then the server
+   loads the OLD file and the NEW one side by side, and the old one wins.
+   That is how a fresh upload ends up still serving the old script.
+2. Upload the files with **exactly** these names (the `(1)` / `(2)` in the
+   names of two of them belong to the file names, not to a copy):
+
+   ```
+   00_tokira_shared.sk
+   00_tokira_worldguard_guard.sk
+   01_magma_cleaver (2).sk
+   02_gale_rapier (1).sk
+   03_venom_fang.sk
+   06_brine_cutlass.sk
+   07_bramble_blade.sk
+   ```
+
+3. `/skript reload` - a **full** reload, not a single script reload.
+
+#### The console tells you what is live
+
+Every file of the set prints its **bundle id** when it loads, so the
+console shows exactly which version of which file the server runs:
+
+```
+[Tokira] 00_tokira_shared.sk loaded (bundle 2026-12-26-b) - 5 swords: magma 91001, gale 91002, venom 91003, brine 91004, bramble 91005
+[Tokira] 00_tokira_worldguard_guard.sk loaded (bundle 2026-12-26-b). /tokiraguard <player> shows what it sees.
+[Tokira] 01_magma_cleaver (2).sk loaded (bundle 2026-12-26-b).
+[Tokira] 02_gale_rapier (1).sk loaded (bundle 2026-12-26-b).
+[Tokira] 03_venom_fang.sk loaded (bundle 2026-12-26-b).
+[Tokira] 06_brine_cutlass.sk loaded (bundle 2026-12-26-b).
+[Tokira] 07_bramble_blade.sk loaded (bundle 2026-12-26-b) - marker 91005.
+```
+
+* A **missing line** means that file is not loaded (it failed to parse, or
+  it was never uploaded - or it is still the old version, which does not
+  print a line yet).
+* Two **different** bundle ids mean a half uploaded set.
+* The bundle id is changed in **all seven files** whenever one of them
+  changes, and the checker refuses a set that carries more than one id.
+
+#### What is really running?
+
+`/tokirastatus` (operators only) prints the state of the seven files:
+
+```
+=== TOKIRA FILES ===
+00_tokira_shared.sk            | loaded (bundle 2026-12-26-b)
+00_tokira_worldguard_guard.sk  | loaded (bundle 2026-12-26-b)
+01_magma_cleaver (2).sk        | loaded (bundle 2026-12-26-b)
+02_gale_rapier (1).sk          | loaded (bundle 2026-12-26-b)
+03_venom_fang.sk               | loaded (bundle 2026-12-26-b)
+06_brine_cutlass.sk            | loaded (bundle 2026-12-26-b)
+07_bramble_blade.sk            | loaded (bundle 2026-12-26-b)
+The shared core knows:
+  magma_cleaver (marker 91001)
+  gale_rapier (marker 91002)
+  venom_fang (marker 91003)
+  brine_cutlass (marker 91004)
+  bramble_blade (marker 91005)
+```
+
+* `NOT LOADED` means that file is not running: it was never uploaded, it
+  failed to parse, or the **old** version of it is still there.
+* `bramble_blade (missing)` means the shared core does not know the
+  Bramble Blade - that is the plain iron sword.
+
+#### Only the Bramble Blade is broken?
+
+Then only **two** files have to be replaced - the shared core and the
+Bramble Blade. The shared core owns the marker table, so it is the file
+that has to know the new sword; the other five files are unaffected by it.
+
+```
+00_tokira_shared.sk
+07_bramble_blade.sk
+```
+
+
 You upload **exactly seven files** - the seven `.sk` scripts. The `tools/`
 folder, the README and the ability reference stay on your machine; the
 server never needs them.

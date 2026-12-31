@@ -656,6 +656,12 @@ function tokira_marker_id(marker: number) :: text:
 # this file is loaded.
 on load:
     set {tokira::build} to 5
+    #  The liveness flags of the seven files are cleared here.  The shared
+    #  core is the FIRST file of the set (its name starts with "00_"), so
+    #  every other file writes its flag AFTER this line - a file that
+    #  fails to parse or was never uploaded leaves its flag unset.
+    delete {tokira::loaded::*}
+    set {tokira::loaded::shared} to "2026-12-26-b"
     #  A self check: the five markers have to exist and they have to be
     #  different from each other.  If somebody edits this file by hand and
     #  drops a branch, the console says so instead of the server quietly
@@ -695,7 +701,7 @@ on load:
         send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
     if {_m5} is {_m4}:
         send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
-    send "[Tokira] shared core loaded - 5 swords: magma 91001, gale 91002, venom 91003, brine 91004, bramble 91005" to console
+    send "&7[Tokira] 00_tokira_shared.sk loaded (bundle 2026-12-26-b) - 5 swords: magma 91001, gale 91002, venom 91003, brine 91004, bramble 91005" to console
 
 
 # =============================================================================
@@ -1029,6 +1035,70 @@ command /tokira <text> <player>:
             send "&7Shift+F ultimate: &aready to arm" to sender
         else:
             send "&7Shift+F ultimate: &cblocked (see the reason above)" to sender
+
+
+# =============================================================================
+#  WHAT IS ACTUALLY RUNNING ON THIS SERVER
+# ------------------------------------------------------------------
+#  The seven files of this set have to live on the server TOGETHER, and a
+#  half uploaded set fails in the most confusing way: the old file keeps
+#  running, the new file lands next to it as "... (1).sk", and the new
+#  file cannot register its functions because they are already global.
+#
+#  Every file of the set writes its bundle id into {tokira::loaded::*}
+#  when it loads, and the shared core clears those flags when IT loads
+#  (it is the first file of the set).  A file that failed to parse, that
+#  was never uploaded or that is still the old version simply has no
+#  flag - so /tokirastatus names the file that is missing.
+# =============================================================================
+
+
+# The file name of one liveness key.
+local function tokira_file_of(key: text) :: text:
+    if {_key} is "shared":
+        return "00_tokira_shared.sk"
+    if {_key} is "guard":
+        return "00_tokira_worldguard_guard.sk"
+    if {_key} is "magma_cleaver":
+        return "01_magma_cleaver (2).sk"
+    if {_key} is "gale_rapier":
+        return "02_gale_rapier (1).sk"
+    if {_key} is "venom_fang":
+        return "03_venom_fang.sk"
+    if {_key} is "brine_cutlass":
+        return "06_brine_cutlass.sk"
+    if {_key} is "bramble_blade":
+        return "07_bramble_blade.sk"
+    return "?"
+
+
+command /tokirastatus:
+    usage: /tokirastatus
+    executable by: players and console
+    trigger:
+        if sender is a player:
+            if sender is not op:
+                send "&cOnly operators can use this command." to sender
+                stop
+        send "&6=== TOKIRA FILES ===" to sender
+        set {_keys::*} to "shared", "guard", "magma_cleaver", "gale_rapier", "venom_fang", "brine_cutlass", "bramble_blade"
+        loop {_keys::*}:
+            set {_key} to loop-value
+            set {_file} to tokira_file_of({_key})
+            set {_bundle} to {tokira::loaded::%{_key}%}
+            if {_bundle} is set:
+                send "&7%{_file}% &8| &aloaded &7(bundle %{_bundle}%)" to sender
+            else:
+                send "&7%{_file}% &8| &cNOT LOADED" to sender
+        send "&7The shared core knows:" to sender
+        set {_known::*} to "magma_cleaver", "gale_rapier", "venom_fang", "brine_cutlass", "bramble_blade"
+        loop {_known::*}:
+            set {_sid} to loop-value
+            set {_m} to tokira_marker({_sid})
+            if {_m} is 0:
+                send "&7  &c%{_sid}% &8(missing)" to sender
+            else:
+                send "&7  &a%{_sid}% &8(marker %{_m}%)" to sender
 
 
 # =============================================================================

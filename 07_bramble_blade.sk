@@ -80,8 +80,10 @@ command /brambleblade <text> <player>:
         if {_got} is not 91005:
             if tokira_marker("bramble_blade") is 0:
                 send "&cThe shared core on this server is OUT OF DATE - it does not know the Bramble Blade." to sender
-                send "&cRe-upload &f00_tokira_shared.sk&c together with &f07_bramble_blade.sk&c, then reload the scripts." to sender
-                send "&cThe abilities read the marker from the same file, so they need it too." to sender
+                send "&cDelete the old files, upload these two and run a full &f/skript reload&c:" to sender
+                send "&c  &f00_tokira_shared.sk    &7(the marker table)" to sender
+                send "&c  &f07_bramble_blade.sk" to sender
+                send "&cThen &f/tokirastatus &cshows which files are really live." to sender
                 send "[Tokira] 07_bramble_blade.sk: the shared core does not know bramble_blade - re-upload 00_tokira_shared.sk." to console
             else:
                 send "&cThe Bramble Blade lost its marker - this server seems to drop the custom model data." to sender
@@ -101,10 +103,11 @@ command /brambleblade <text> <player>:
 #  0.  The check is therefore decisive - it does not depend on the order
 #  in which the files are loaded.
 on load:
+    set {tokira::loaded::bramble_blade} to "2026-12-26-b"
     if tokira_marker("bramble_blade") is 91005:
-        send "[Tokira] Bramble Blade loaded - marker 91005." to console
+        send "&7[Tokira] 07_bramble_blade.sk loaded (bundle 2026-12-26-b) - marker 91005." to console
     else:
-        send "[Tokira] 07_bramble_blade.sk: 00_tokira_shared.sk does NOT know the Bramble Blade - re-upload it. Until then the sword comes out as a plain iron sword." to console
+        send "&c[Tokira] 07_bramble_blade.sk loaded, but 00_tokira_shared.sk does NOT know the Bramble Blade - re-upload it. Until then the sword comes out as a plain iron sword." to console
 
 
 # ---------------- WORLDGUARD PROTECTION (INSIDE THIS FILE) ----------------

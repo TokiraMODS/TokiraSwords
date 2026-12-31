@@ -591,6 +591,8 @@ on load:
     # A reload keeps the display entities of the previous script instance
     # alive - every leftover model is removed here.
     mc_cleanup_models()
+    set {tokira::loaded::magma_cleaver} to "2026-12-26-b"
+    send "&7[Tokira] 01_magma_cleaver (2).sk loaded (bundle 2026-12-26-b)." to console
 
 
 on unload:
