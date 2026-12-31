@@ -240,6 +240,32 @@ def called_functions(text):
     return found
 
 
+def issuance_is_marked(text, sid):
+    """True when the issued sword really comes from tokira_sword_item(sid).
+
+    Two shapes are accepted:
+
+      * "give tokira_sword_item("<sid>") to <player>"  - the direct one
+      * "set {_item} to tokira_sword_item("<sid>")" and
+        "give {_item} to <player>"                       - the checked one
+
+    The second shape is the safer one: it lets the sword verify the marker
+    of the item BEFORE it hands it out, so a shared core that does not know
+    the sword can never hand out a plain iron sword.
+    """
+    if ('give tokira_sword_item("%s")' % sid) in text:
+        return True
+    m = re.search(r"set\s+\{(_[a-z0-9_]+)\}\s+to\s+tokira_sword_item\(\"%s\"\)"
+                  % sid, text)
+    if not m:
+        return False
+    var = m.group(1)
+    if not re.search(r"give\s+\{%s\}\s+to\s+" % re.escape(var), text):
+        return False
+    return re.search(r"tokira_item_marker\(\{%s\}\)" % re.escape(var),
+                     text) is not None
+
+
 # --------------------------------------------------------------------------- #
 #  main
 # --------------------------------------------------------------------------- #
@@ -894,9 +920,22 @@ def main(argv):
                            ("03_venom_fang.sk", "venom_fang"),
                            ("06_brine_cutlass.sk", "brine_cutlass"),
                            ("07_bramble_blade.sk", "bramble_blade")):
-            if 'give tokira_sword_item("%s")' % sid not in raw_texts[sname]:
+            if not issuance_is_marked(raw_texts[sname], sid):
                 fail("%s: the issuance does not use tokira_sword_item(\"%s\")"
                      % (sname, sid))
+        #  The Bramble Blade was added LAST, so it is the sword that a
+        #  stale shared core does not know yet.  It therefore has to check
+        #  the marker of the item BEFORE it hands it out: an older
+        #  00_tokira_shared.sk does not have its branch and answers with a
+        #  PLAIN IRON SWORD - no name, no marker, no abilities and no
+        #  error message.  The check turns that silence into a message.
+        bramble_raw = raw_texts["07_bramble_blade.sk"]
+        if 'tokira_item_marker' not in bramble_raw:
+            fail("07_bramble_blade.sk: the issued sword is not checked for "
+                 "its marker")
+        if not re.search(r"give\s+\{_[a-z0-9_]+\}\s+to\s+", bramble_raw):
+            fail("07_bramble_blade.sk: the sword must be handed out through "
+                 "the checked variable, not directly")
 
         # --- 7. the migration has to be controlled and name blind ---------
         mig_body = "\n".join(command_block_of(shared_raw, "tokira-migrate") or [])

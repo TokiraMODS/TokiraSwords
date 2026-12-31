@@ -131,6 +131,32 @@ def blank_strings(text):
     return "\n".join(out)
 
 
+def issuance_is_marked(text, sid):
+    """True when the issued sword really comes from tokira_sword_item(sid).
+
+    Two shapes are accepted:
+
+      * "give tokira_sword_item("<sid>") to <player>"  - the direct one
+      * "set {_item} to tokira_sword_item("<sid>")" and
+        "give {_item} to <player>"                       - the checked one
+
+    The second shape is the safer one: it lets the sword verify the marker
+    of the item BEFORE it hands it out, so a shared core that does not know
+    the sword can never hand out a plain iron sword.
+    """
+    if ('give tokira_sword_item("%s")' % sid) in text:
+        return True
+    m = re.search(r"set\s+\{(_[a-z0-9_]+)\}\s+to\s+tokira_sword_item\(\"%s\"\)"
+                  % sid, text)
+    if not m:
+        return False
+    var = m.group(1)
+    if not re.search(r"give\s+\{%s\}\s+to\s+" % re.escape(var), text):
+        return False
+    return re.search(r"tokira_item_marker\(\{%s\}\)" % re.escape(var),
+                     text) is not None
+
+
 def top_level_block(text, header_pattern):
     """Return the indented body of the top level block whose header matches."""
     lines = text.split("\n")
@@ -306,8 +332,19 @@ def main(argv):
           "the Bramble region check is a local function of its own script")
 
     # --- no automatic migration on join / load ----------------------------
-    check(not re.search(r"^on (join|load)\s*:", shared, re.M),
-          "there is no automatic name based migration on join or on load")
+    #  An "on load" handler is allowed - the shared core writes its build
+    #  marker there - but it must never MIGRATE a sword on its own.  A
+    #  migration without an operator would have to read a display name,
+    #  and a display name is player controlled.
+    for header in (r"^on\s+join\s*:", r"^on\s+load\s*:"):
+        body = "\n".join(top_level_block(shared, header) or [])
+        if not body:
+            continue
+        for forbidden in ("tokira_stamp(", "tokira_slot_set(", "name of",
+                          "tokira_migrate"):
+            check(forbidden not in body,
+                  "the automatic handler never migrates a sword (%s)"
+                  % forbidden)
 
     # --- the migration is operator driven, window gated and name blind -----
     mig = top_level_block(shared_raw, r"^command\s+/tokira-migrate\b")
@@ -337,7 +374,7 @@ def main(argv):
     for sname in SWORD_FILES:
         t = read(os.path.join(root, sname))
         sid = SWORD_ID[sname]
-        check('give tokira_sword_item("%s")' % sid in t,
+        check(issuance_is_marked(t, sid),
               "%s issues through tokira_sword_item()" % sname)
         check(not re.search(r"give\s+[^:\n]*iron sword", t),
               "%s never gives an unmarked sword" % sname)
@@ -464,7 +501,21 @@ def main(argv):
         t = blank_strings(read(os.path.join(root, sname)))
         sid = SWORD_ID[sname]
         gives = re.findall(r"give\s+([^\n]*?)\s+to\s+", t)
-        check(len(gives) == 1 and "tokira_sword_item(" in gives[0],
+        #  The issued item has to come from the one constructor.  It may
+        #  be given directly ("give tokira_sword_item(...) to <player>")
+        #  or through a variable that was built by it - the second shape
+        #  lets the sword check the marker before it hands the sword out.
+        origin = ""
+        if len(gives) == 1:
+            origin = gives[0]
+            vm = re.match(r"^\{(_[a-z0-9_]+)\}$", origin.strip())
+            if vm:
+                origin = ""
+                bm = re.search(r"set\s+\{%s\}\s+to\s+tokira_sword_item\("
+                               % re.escape(vm.group(1)), t)
+                if bm:
+                    origin = "tokira_sword_item("
+        check(len(gives) == 1 and "tokira_sword_item(" in origin,
               "criterion 5: %s issues the sword through the one constructor"
               % sname,
               "give statements: %r" % (gives,))

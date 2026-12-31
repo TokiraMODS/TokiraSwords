@@ -200,6 +200,25 @@ def main():
     if rc != 0:
         print("ERROR: the structural lint failed - nothing deployed.")
         return 1
+    # The shared core has to know EVERY sword of the set.  An older shared
+    # core does not have the branch of the newest sword, so
+    # tokira_sword_item() answers with a plain "iron sword" and the player
+    # gets a sword without a name, without a marker and without abilities.
+    # That is the failure this deployment has to make impossible.
+    shared_text = open(os.path.join(ROOT, SHARED_PROVIDER),
+                       encoding="utf-8").read()
+    for sid, marker in (("magma_cleaver", "91001"), ("gale_rapier", "91002"),
+                        ("venom_fang", "91003"), ("brine_cutlass", "91004"),
+                        ("bramble_blade", "91005")):
+        if ('"%s"' % sid) not in shared_text:
+            print("ERROR: %s does not know the sword %s - the shared core is "
+                  "too old. Nothing deployed." % (SHARED_PROVIDER, sid))
+            return 1
+        if marker not in shared_text:
+            print("ERROR: %s does not carry the marker %s of %s - the shared "
+                  "core is too old. Nothing deployed."
+                  % (SHARED_PROVIDER, marker, sid))
+            return 1
 
     # ---- 2. find stale / duplicate copies ----------------------------------
     print("[2/4] looking for stale or duplicate copies in %s ..." % target)

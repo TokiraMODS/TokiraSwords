@@ -67,8 +67,44 @@ command /brambleblade <text> <player>:
         if {_cmd} is not "give":
             send "&cUsage: /brambleblade give <player>" to sender
             stop
-        give tokira_sword_item("bramble_blade") to arg-2
-        send "&aGave the &2Bramble Blade &ato %arg-2%." to sender
+        set {_p} to arg-2
+        if {_p} is not online:
+            send "&cThat player is not online." to sender
+            stop
+        #  The sword is only handed out when it really carries the marker.
+        #  A sword without the marker has NO abilities, so handing it out
+        #  would be a lie - and an operator would have no idea why the new
+        #  sword does not work.
+        set {_item} to tokira_sword_item("bramble_blade")
+        set {_got} to tokira_item_marker({_item})
+        if {_got} is not 91005:
+            if tokira_marker("bramble_blade") is 0:
+                send "&cThe shared core on this server is OUT OF DATE - it does not know the Bramble Blade." to sender
+                send "&cRe-upload &f00_tokira_shared.sk&c together with &f07_bramble_blade.sk&c, then reload the scripts." to sender
+                send "&cThe abilities read the marker from the same file, so they need it too." to sender
+                send "[Tokira] 07_bramble_blade.sk: the shared core does not know bramble_blade - re-upload 00_tokira_shared.sk." to console
+            else:
+                send "&cThe Bramble Blade lost its marker - this server seems to drop the custom model data." to sender
+                send "[Tokira] 07_bramble_blade.sk: the issued Bramble Blade has no marker 91005." to console
+            stop
+        give {_item} to {_p}
+        send "&aGave the &2Bramble Blade &ato &f%{_p}%&a (marker &f91005&a)." to sender
+        send "&7If it still looks like a plain iron sword, the resource pack has no model for 91005." to sender
+
+
+#  The seven files of this set have to live on the server TOGETHER.  When
+#  the shared core is older than this file, it does not know the Bramble
+#  Blade and the sword comes out as a plain iron sword.
+#
+#  tokira_marker() answers the question "does the shared core know this
+#  sword?" directly: the current core answers 91005, an older core answers
+#  0.  The check is therefore decisive - it does not depend on the order
+#  in which the files are loaded.
+on load:
+    if tokira_marker("bramble_blade") is 91005:
+        send "[Tokira] Bramble Blade loaded - marker 91005." to console
+    else:
+        send "[Tokira] 07_bramble_blade.sk: 00_tokira_shared.sk does NOT know the Bramble Blade - re-upload it. Until then the sword comes out as a plain iron sword." to console
 
 
 # ---------------- WORLDGUARD PROTECTION (INSIDE THIS FILE) ----------------

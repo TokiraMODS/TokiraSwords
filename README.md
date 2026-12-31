@@ -73,6 +73,13 @@ Every authentic sword now carries a **stable marker** in its
 * Swords are handed out through `tokira_sword_item("<id>")`, the single
   issuance path. Any new shop or reward that hands out a Tokira sword must
   use that helper as well, so the sword carries the very same marker.
+* `/tokirashop <price>` installs the five marked swords as entries of the
+  EasyShop, so the shop never sells a sword without a marker (a display
+  name alone is not evidence - a bought sword would have no abilities).
+* The Bramble Blade checks the marker of the item **before** it hands it
+  out. If the shared core on the server is older than the sword, the
+  command refuses and names the file to re-upload instead of silently
+  handing out a plain iron sword.
 * **A display name never decides anything.** A name is player controlled -
   an anvil writes any name a player likes - so the scripts never compare a
   name with anything. A name is only ever *written* (when a sword is

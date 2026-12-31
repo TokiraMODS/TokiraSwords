@@ -158,6 +158,9 @@ currently be accepted. Use it to verify the ultimate path.
 | # | Check | How |
 |---|---|---|
 | 1 | All seven scripts load | console shows no Skript errors after `/skript reload` |
+| 1a | The console names the swords | the reload prints `[Tokira] shared core loaded - 5 swords: magma 91001, gale 91002, venom 91003, brine 91004, bramble 91005` and `[Tokira] Bramble Blade loaded - marker 91005.` |
+| 1b | The issued sword carries its marker | `/brambleblade give <player>` prints "marker 91005"; `/tokira status <player>` shows the same marker. If the command refuses instead, `00_tokira_shared.sk` on the server is too old |
+| 1c | The shop sells working swords | `/tokirashop <price>`, buy one sword, then `/tokira inspect <buyer>`: the sword must show `tokira (bramble_blade, marker 91005)` and not `no marker` |
 | 2 | Shift+F arms the ultimate | hold Shift, press F, action bar shows the ultimate name |
 | 3 | Ultimate hits | let an enemy walk into the 5 s aura, the cutscene must start and the hit cooldown (45/45/50/55/60 s) must be applied |
 | 4 | Ultimate whiffs | trigger it with nobody around, the miss cooldown (15 s) must be applied instead |
@@ -209,6 +212,31 @@ that told it apart from an ordinary sword - and a display name is player
 controlled, so it cannot be used as evidence. Those swords are therefore
 migrated by an operator, one slot at a time (see below).
 
+### The shop has to sell the marked swords
+
+A shop entry that holds a plain `iron sword named "&6Magma Cleaver"` sells a
+sword **without the marker**. The buyer gets an item that looks right and
+does nothing - the display name is not evidence, only the marker is.
+
+`/tokirashop <price>` (operators only) installs the **five** swords as shop
+entries of the EasyShop, straight from `tokira_sword_item()`, so every sword
+the shop sells carries the same unforgeable marker as every sword that is
+given with `/brambleblade give` and friends. The command prints the id of
+every new entry; the old preset entries are removed with
+`/easyshop remove <id>`.
+
+The EasyShop of this server stores its entries in these variables, which
+the command writes:
+
+| Variable | Meaning |
+|---|---|
+| `{easyshop::entry::<id>::item}` | the item of the entry |
+| `{easyshop::entry::<id>::price}` | the buy price |
+| `{easyshop::entry::<id>::amount}` | how many are given per purchase |
+| `{easyshop::entry::<id>::sell}` | the sell price (`0` = the sell rate) |
+| `{easyshop::ids::*}` | the entry ids, in display order |
+| `{easyshop::nextid}` | the next free entry id |
+
 ### Migrating the swords that were issued before the marker
 
 There is **no** automatic migration: a name comparison would let a player
@@ -248,6 +276,9 @@ migration is a controlled, audited, operator driven operation:
 | `Can't understand this condition/effect: apply slowness 255 to {_v} for {_seconds} seconds` | a time unit cannot follow a **variable** - `5 seconds` is a timespan, but `{_seconds} seconds` is not | carry the duration in a **timespan** variable (`t: timespan` + `for {_t}`), or write the literal |
 | `Can't understand this loop: 'while {_x} <= {_r}'` | Skript has **no** `loop while` | use a counted loop (`loop 7 times:`) and compute the range by hand |
 | `There are multiple loops that match loop-value` | two loops are open at the same place, so the plain `loop-value` is ambiguous | use `loop-value-2` / `loop-value-3` (the index counts the open loops) |
+| the sword comes as a **plain iron sword** (no name, no abilities) | `00_tokira_shared.sk` on the server is **older** than the sword: it has no branch for that sword, so `tokira_sword_item()` answers with a plain `iron sword` | re-upload **all seven** files and run a full `/skript reload` - the Bramble Blade now refuses to hand out an unmarked sword and says exactly this on the console |
+| the sword has the right name but **no abilities** | the item carries no marker, so the server does not trust it | `/tokira inspect <player>` shows the marker of every slot (`no marker` = the item is not authentic) |
+| a **bought** sword has no abilities | the shop entry holds a plain `iron sword named ...` - the display name is not evidence | install the marked swords with `/tokirashop <price>` and remove the old entries with `/easyshop remove <id>` |
 
 ## 5. Why "on swap hand items" is the real Shift+F
 

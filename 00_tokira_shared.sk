@@ -635,6 +635,70 @@ function tokira_marker_id(marker: number) :: text:
 
 
 # =============================================================================
+#  THE BUILD MARKER
+# ------------------------------------------------------------------
+#  {tokira::build} is the NUMBER OF SWORDS this shared core knows.
+#
+#  It exists because the seven files of this set have to live on the server
+#  TOGETHER, and a half uploaded set is silent: an older 00_tokira_shared.sk
+#  simply does not have the branch of the newest sword, so
+#  tokira_sword_item("bramble_blade") used to fall through to "return iron
+#  sword" and handed out a PLAIN IRON SWORD - no name, no marker, no
+#  abilities and no error message.
+#
+#  Every sword file checks this marker when it loads and every sword file
+#  checks the marker of the item it is about to hand out.  A stale shared
+#  core is now LOUD.
+# =============================================================================
+
+
+# The number of swords this shared core knows.  It is written once, when
+# this file is loaded.
+on load:
+    set {tokira::build} to 5
+    #  A self check: the five markers have to exist and they have to be
+    #  different from each other.  If somebody edits this file by hand and
+    #  drops a branch, the console says so instead of the server quietly
+    #  treating one of the swords as an ordinary sword.
+    set {_m1} to tokira_marker("magma_cleaver")
+    set {_m2} to tokira_marker("gale_rapier")
+    set {_m3} to tokira_marker("venom_fang")
+    set {_m4} to tokira_marker("brine_cutlass")
+    set {_m5} to tokira_marker("bramble_blade")
+    if {_m1} is 0:
+        send "[Tokira] SELF CHECK FAILED - magma_cleaver has no marker. Re-upload 00_tokira_shared.sk." to console
+    if {_m2} is 0:
+        send "[Tokira] SELF CHECK FAILED - gale_rapier has no marker. Re-upload 00_tokira_shared.sk." to console
+    if {_m3} is 0:
+        send "[Tokira] SELF CHECK FAILED - venom_fang has no marker. Re-upload 00_tokira_shared.sk." to console
+    if {_m4} is 0:
+        send "[Tokira] SELF CHECK FAILED - brine_cutlass has no marker. Re-upload 00_tokira_shared.sk." to console
+    if {_m5} is 0:
+        send "[Tokira] SELF CHECK FAILED - bramble_blade has no marker. Re-upload 00_tokira_shared.sk." to console
+    if {_m2} is {_m1}:
+        send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
+    if {_m3} is {_m1}:
+        send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
+    if {_m4} is {_m1}:
+        send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
+    if {_m5} is {_m1}:
+        send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
+    if {_m3} is {_m2}:
+        send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
+    if {_m4} is {_m2}:
+        send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
+    if {_m5} is {_m2}:
+        send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
+    if {_m4} is {_m3}:
+        send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
+    if {_m5} is {_m3}:
+        send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
+    if {_m5} is {_m4}:
+        send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
+    send "[Tokira] shared core loaded - 5 swords: magma 91001, gale 91002, venom 91003, brine 91004, bramble 91005" to console
+
+
+# =============================================================================
 #  WHY THERE IS NO NAME BASED IDENTITY ANY MORE
 # ------------------------------------------------------------------
 #  The display name of an item is PLAYER CONTROLLED.  An anvil writes any
@@ -669,6 +733,12 @@ function tokira_sword_item(id: text) :: itemtype:
     else if {_id} is "bramble_blade":
         set {_item} to iron sword named "&2Bramble Blade"
     else:
+        #  An unknown id used to return a PLAIN iron sword without a word.
+        #  That is the worst possible answer: the sword looked like it was
+        #  issued, but it carried no name and no marker, so it had no
+        #  abilities - and nothing on the console said why.  The console
+        #  says it now.
+        send "[Tokira] tokira_sword_item('%{_id}%') is unknown - this shared core does not know that sword. Re-upload 00_tokira_shared.sk." to console
         return iron sword
     set custom model data of {_item} to tokira_marker({_id})
     return {_item}
@@ -892,10 +962,11 @@ command /tokira <text> <player>:
                     continue
                 set {_label} to tokira_slot_label({_i})
                 set {_mid} to tokira_item_id({_item})
+                set {_mnum} to tokira_item_marker({_item})
                 if {_mid} is not "":
-                    send "&7%{_label}% &8| &f%name of {_item}% &8| &atokira &7(%{_mid}%)" to sender
+                    send "&7%{_label}% &8| &f%name of {_item}% &8| &atokira &7(%{_mid}%, marker %{_mnum}%)" to sender
                 else:
-                    send "&7%{_label}% &8| &f%name of {_item}% &8| &7no marker" to sender
+                    send "&7%{_label}% &8| &f%name of {_item}% &8| &7no marker &8(marker %{_mnum}%)" to sender
             send "&7Certify a legacy sword with /tokira-migrate %{_p}% <sword id> <slot>." to sender
             stop
         set {_sid} to tokira_held_sword_id({_p})
@@ -904,7 +975,7 @@ command /tokira <text> <player>:
             send "&7Sword held: &fnone of the Tokira swords" to sender
             send "&7Shift+F ultimate: &cnot available (no sword)" to sender
             stop
-        send "&7Sword held: &f%{_sid}%" to sender
+        send "&7Sword held: &f%{_sid}% &7(marker &f%tokira_item_marker(tool of {_p})%&7)" to sender
         if {tokira.guard.active} is true:
             if {tokira.guard.mute.%uuid of {_p}%} is true:
                 send "&7Guard: &cthe abilities are BLOCKED here (WorldGuard region)" to sender
@@ -958,6 +1029,66 @@ command /tokira <text> <player>:
             send "&7Shift+F ultimate: &aready to arm" to sender
         else:
             send "&7Shift+F ultimate: &cblocked (see the reason above)" to sender
+
+
+# =============================================================================
+#  THE SHOP ENTRIES OF THE TOKIRA SWORDS
+# ------------------------------------------------------------------
+#  A shop entry that holds a PLAIN "iron sword named ..." has NO marker, so
+#  the sword it hands out has NO abilities - the buyer gets a sword that
+#  looks right and does nothing.  The EasyShop of this server therefore
+#  gets its entries from HERE, through tokira_sword_item(), so every sword
+#  it sells carries the same unforgeable marker as every sword that is
+#  given with /brambleblade give and friends.
+#
+#  The entries are written into the variables of the EasyShop, which are
+#  part of its documented contract:
+#
+#    {easyshop::entry::<id>::item}    the item of the entry
+#    {easyshop::entry::<id>::price}   the buy price
+#    {easyshop::entry::<id>::amount}  how many are given per purchase
+#    {easyshop::entry::<id>::sell}    the sell price (0 = the sell rate)
+#    {easyshop::ids::*}               the entry ids, in display order
+#    {easyshop::nextid}               the next free entry id
+#
+#  /tokirashop <price> installs the FIVE swords - the Bramble Blade
+#  included - and prints the id of every new entry, so the operator can
+#  remove the old preset entries with /easyshop remove <id>.
+# =============================================================================
+
+
+# One shop entry for one sword.  Returns the id of the next free entry.
+local function tokira_shop_entry(sid: text, price: number, next: number) :: number:
+    set {_id} to {_next}
+    set {easyshop::entry::%{_id}%::item} to tokira_sword_item({_sid})
+    set {easyshop::entry::%{_id}%::price} to {_price}
+    set {easyshop::entry::%{_id}%::amount} to 1
+    set {easyshop::entry::%{_id}%::sell} to 0
+    add {_id} to {easyshop::ids::*}
+    set {easyshop::nextid} to {_id} + 1
+    return {_id} + 1
+
+
+command /tokirashop <number>:
+    usage: /tokirashop <price>
+    executable by: operators only
+    trigger:
+        if {easyshop::config::title} is not set:
+            send "&cThe EasyShop is not loaded - there is nothing to install into." to sender
+            stop
+        set {_price} to arg-1
+        set {_next} to 1
+        if {easyshop::nextid} is set:
+            set {_next} to floor({easyshop::nextid})
+        set {_start} to {_next}
+        set {_next} to tokira_shop_entry("magma_cleaver", {_price}, {_next})
+        set {_next} to tokira_shop_entry("gale_rapier", {_price}, {_next})
+        set {_next} to tokira_shop_entry("venom_fang", {_price}, {_next})
+        set {_next} to tokira_shop_entry("brine_cutlass", {_price}, {_next})
+        set {_next} to tokira_shop_entry("bramble_blade", {_price}, {_next})
+        send "&aInstalled the five Tokira swords for &a%{_price}%&a each." to sender
+        send "&7Entries &e%{_start}% &7to &e%{_next} - 1%&7. They carry their marker, so they really work." to sender
+        send "&7Old entries without the marker can be removed with &f/easyshop remove <id>&7." to sender
 
 
 # =============================================================================
