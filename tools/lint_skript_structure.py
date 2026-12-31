@@ -18,6 +18,8 @@ cannot be run here.  This lint checks the SHAPE of the scripts instead:
   * every string literal is balanced
   * every block opener ("... :") is followed by a deeper indented body
   * every "else" / "elif" closes an "if" that sits at the same level
+  * every "return" sits inside a function that declares a return type
+  * no "arg-N" inside a chained condition (it is parsed as "arg" minus N)
 
 That is not a parser, but it catches the mistakes that actually break a
 deployment, and it runs on every machine.
@@ -30,6 +32,7 @@ Exit codes: 0 = ok, 1 = problems found, 2 = missing files.
 
 import io
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -115,6 +118,47 @@ def lint(name, lines, problems):
             problems.append("%s:%d else/elif without an if at the same level: %s"
                             % (name, i + 1, s[:60]))
 
+    # --- the two rules the live server complained about -------------------
+    #
+    # 1. A "return" is only allowed inside a function.  A function that
+    #    declares no return type may not contain a "return" at all - the
+    #    server answers "The return effect can only be used in functions".
+    # 2. "arg-1" is ambiguous: Skript parses it as the single "arg"
+    #    expression MINUS 1, and a command with more than one argument
+    #    rejects the single "arg" ("This command has multiple arguments").
+    #    The safe form is "argument 1".
+    in_function = False
+    function_has_type = False
+    function_indent = 0
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        m = re.match(r"^(local\s+)?function\s+[A-Za-z_][A-Za-z0-9_]*\s*\(", s)
+        if m:
+            in_function = True
+            function_indent = ind[i]
+            function_has_type = bool(re.search(r"\)\s*(?:::|returns)\s*\S+\s*:$", s))
+            continue
+        if in_function and ind[i] != -1 and ind[i] <= function_indent:
+            in_function = False
+        if re.match(r"^return\b", s):
+            if not in_function:
+                problems.append("%s:%d return outside a function" % (name, i + 1))
+            elif not function_has_type:
+                problems.append(
+                    "%s:%d return in a function without a return type "
+                    "(use if/else instead)" % (name, i + 1))
+        # 'arg-N' is parsed as the single 'arg' expression MINUS N when the
+        # expression may contain arithmetic.  A single condition is parsed
+        # without arithmetic and is fine, but a CHAINED condition ('and',
+        # 'or') is parsed with arithmetic - and then the single 'arg' is
+        # used, which a command with more than one argument rejects.
+        if re.search(r"\barg-\d", s) and re.search(r"\b(and|or)\b", s):
+            problems.append(
+                "%s:%d 'arg-N' in a chained condition is parsed as 'arg' minus N"
+                " - use 'argument N': %s" % (name, i + 1, s[:60]))
+
 
 def main(argv):
     root = os.path.abspath(argv[1]) if len(argv) > 1 else DEFAULT_ROOT
@@ -148,6 +192,8 @@ def main(argv):
     print("  * every string literal is balanced")
     print("  * every block opener has a body")
     print("  * every else/elif closes an if at its own level")
+    print("  * every return sits in a function that declares a return type")
+    print("  * no 'arg-N' inside a chained condition")
     return 0
 
 
