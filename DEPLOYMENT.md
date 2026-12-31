@@ -99,6 +99,12 @@ unaffected.
 > load **before** the four sword files, otherwise an ability handler could
 > run before the guard and start the ability before it is blocked. Keep the
 > name as it is.
+>
+> **The Skript config must not set `plugin priority: lowest`.** That option
+> (`plugins/Skript/config.yml`) moves *every* Skript event to the lowest
+> priority - the ability scripts and the guard then share one priority and
+> only the load order decides. `normal` (the default), `high` and
+> `highest` are all fine, because the guard always uses `lowest`.
 
 1. Copy all six `.sk` files into the Skript scripts folder.
 2. Disable stale or duplicate copies by **renaming** them with a leading `-`
@@ -156,6 +162,7 @@ currently be accepted. Use it to verify the ultimate path.
 | 15c | The guard does not touch forged swords | inside the region, an ordinary (renamed) sword must stay powerless anyway |
 | 15d | The guard really fires | the console writes `[Tokira] blocked an ability of <player> at <position>` every time an ability is blocked |
 | 15e | The report | `/tokiraguard <player>` prints the WorldGuard regions at that position, the sword in the main hand and the verdict (`BLOCKED` / `would WORK`) |
+| 15f | No race | the console never writes `[Tokira] the guard was too late` - if it does, the Skript config sets `plugin priority: lowest` |
 
 ### The sword marker
 

@@ -11,8 +11,8 @@
 #  file names and it registers the handlers of an event in that order too.
 #  Inside ONE event priority the handler that was registered FIRST runs
 #  first.  This file therefore has to load BEFORE the four sword files
-#  (01_..., 02_..., 03_..., 06_...) - otherwise the ability handler would
-#  run before this one and the ability would start before it is blocked.
+#  (01_..., 02_..., 03_..., 06_...) - otherwise an ability handler could
+#  run before this one and start the ability before it is blocked.
 #  The name "00_..." guarantees that.
 #
 #  HOW IT BLOCKS
@@ -25,15 +25,26 @@
 #
 #  Skript keeps one Bukkit listener per event priority and calls them from
 #  LOWEST to MONITOR.  The ability scripts run at the default priority
-#  (NORMAL), so this guard runs FIRST:
+#  (NORMAL), so this guard normally runs FIRST:
 #
-#      on left click with priority lowest:
+#      on any left click with priority lowest:
 #
 #  When the event is cancelled here, the ability scripts skip their
 #  handlers: Skript only runs the handler of an already cancelled event
 #  when the script asks for it explicitly ("on cancelled ..."), and the
 #  default is not to.  "cancel event" also sets useItemInHand(DENY), so the
 #  click does not go on at all.
+#
+#  "on any" is used on purpose.  It makes this handler run even when the
+#  click was ALREADY cancelled, so the guard can notice the one case in
+#  which it loses: the ability handler ran first.  That happens when the
+#  Skript config sets "plugin priority" to "lowest", because then the
+#  ability scripts use the very same priority as this guard and only the
+#  load order decides.  In that case the guard writes
+#
+#      [Tokira] the guard was too late for <player>
+#
+#  into the console instead of failing silently.
 #
 #  WHAT IS BLOCKED
 #  ------------------------------------------------------------------
@@ -67,50 +78,68 @@ function tokira_in_region(p: player) :: boolean:
     return false
 
 
+# The proof that the guard fired: one console line per blocked ability.
+function tokira_guard_blocked(p: player):
+    if {tokira.guard.blocked.%uuid of {_p}%} is set:
+        if now is less than {tokira.guard.blocked.%uuid of {_p}%} + 10 seconds:
+            stop
+    set {tokira.guard.blocked.%uuid of {_p}%} to now
+    send "&7[Tokira] blocked an ability of %{_p}% at %location of {_p}%" to console
+
+
+# The proof that the guard lost the race: another handler cancelled the
+# click before the guard could see it.
+function tokira_guard_late(p: player):
+    if {tokira.guard.late.%uuid of {_p}%} is set:
+        if now is less than {tokira.guard.late.%uuid of {_p}%} + 10 seconds:
+            stop
+    set {tokira.guard.late.%uuid of {_p}%} to now
+    send "&c[Tokira] the guard was too late for %{_p}% - an ability handler ran first. Check 'plugin priority' in the Skript config." to console
+
+
 # The primary ability - Shift + Left-Click.
-on left click with priority lowest:
+on any left click with priority lowest:
     if {tokira.guard.disabled} is set:
+        stop
+    if event is cancelled:
+        tokira_guard_late(player)
         stop
     player is sneaking
     tokira_sword_id(player) is not ""
     tokira_in_region(player) is true
     cancel event
     send action bar "&cThe sword abilities are off in this WorldGuard region." to player
-    tokira_guard_log(player)
+    tokira_guard_blocked(player)
 
 
 # The secondary ability - Shift + Right-Click.
-on right click with priority lowest:
+on any right click with priority lowest:
     if {tokira.guard.disabled} is set:
+        stop
+    if event is cancelled:
+        tokira_guard_late(player)
         stop
     player is sneaking
     tokira_sword_id(player) is not ""
     tokira_in_region(player) is true
     cancel event
     send action bar "&cThe sword abilities are off in this WorldGuard region." to player
-    tokira_guard_log(player)
+    tokira_guard_blocked(player)
 
 
 # The ultimate - Shift + F.
-on swap hand items with priority lowest:
+on any swap hand items with priority lowest:
     if {tokira.guard.disabled} is set:
+        stop
+    if event is cancelled:
+        tokira_guard_late(player)
         stop
     player is sneaking
     tokira_sword_id(player) is not ""
     tokira_in_region(player) is true
     cancel event
     send action bar "&cThe sword abilities are off in this WorldGuard region." to player
-    tokira_guard_log(player)
-
-
-# Writes one line into the console, at most every 10 seconds per player.
-# That is the proof that the guard really fires.
-function tokira_guard_log(p: player):
-    if {tokira.guard.log.%uuid of {_p}%} is set:
-        if now is less than {tokira.guard.log.%uuid of {_p}%} + 10 seconds:
-            stop
-    set {tokira.guard.log.%uuid of {_p}%} to now
-    send "&7[Tokira] blocked an ability of %{_p}% at %location of {_p}%" to console
+    tokira_guard_blocked(player)
 
 
 # The report and the switch of the operator.
@@ -150,6 +179,9 @@ command /tokiraguard <player> [<text>]:
             send "&7verdict: &athe ability is BLOCKED here" to sender
         else:
             send "&7verdict: &cthe ability would WORK here (no region)" to sender
+        send "&7If the verdict is right but the ability still works, look for" to sender
+        send "&7'the guard was too late' in the console and for 'plugin" to sender
+        send "&7priority' in the Skript config." to sender
 
 
 on load:

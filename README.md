@@ -134,6 +134,12 @@ Every time the guard blocks an ability it writes one line into the console
 (`[Tokira] blocked an ability of ...`), at most every 10 seconds per
 player. If that line never appears, the guard never fired.
 
+If the console writes `[Tokira] the guard was too late for <player>` then
+the ability handler ran before the guard. That happens when the Skript
+config sets `plugin priority: lowest`, because then the ability scripts use
+the same event priority as the guard and only the load order decides - and
+that is why the guard is called `00_tokira_worldguard_guard.sk`.
+
 ## Damage
 
 All damage goes through the shared helper `magma_hurt()` in
