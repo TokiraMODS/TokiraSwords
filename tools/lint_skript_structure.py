@@ -19,7 +19,8 @@ cannot be run here.  This lint checks the SHAPE of the scripts instead:
   * every block opener ("... :") is followed by a deeper indented body
   * every "else" / "elif" closes an "if" that sits at the same level
   * every "return" sits inside a function that declares a return type
-  * no "arg-N" inside a chained condition (it is parsed as "arg" minus N)
+  * no numbered argument inside a chained condition (take it into a
+    variable first - Skript parses a chain differently)
 
 That is not a parser, but it catches the mistakes that actually break a
 deployment, and it runs on every machine.
@@ -154,10 +155,10 @@ def lint(name, lines, problems):
         # without arithmetic and is fine, but a CHAINED condition ('and',
         # 'or') is parsed with arithmetic - and then the single 'arg' is
         # used, which a command with more than one argument rejects.
-        if re.search(r"\barg-\d", s) and re.search(r"\b(and|or)\b", s):
+        if re.search(r"\barg(ument)?[ -]\d", s) and re.search(r"\b(and|or)\b", s):
             problems.append(
-                "%s:%d 'arg-N' in a chained condition is parsed as 'arg' minus N"
-                " - use 'argument N': %s" % (name, i + 1, s[:60]))
+                "%s:%d a numbered argument inside a chained condition is not"
+                " parsed - take it into a variable first: %s" % (name, i + 1, s[:60]))
 
 
 def main(argv):
@@ -193,7 +194,7 @@ def main(argv):
     print("  * every block opener has a body")
     print("  * every else/elif closes an if at its own level")
     print("  * every return sits in a function that declares a return type")
-    print("  * no 'arg-N' inside a chained condition")
+    print("  * no numbered argument inside a chained condition")
     return 0
 
 

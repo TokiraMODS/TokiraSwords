@@ -181,15 +181,15 @@ command /tokiraguard <player> [<text>]:
             if sender is not op:
                 send "&cOnly operators can use this command." to sender
                 stop
-        if argument 2 is "off":
+        if arg-2 is "off":
             set {tokira.guard.disabled} to true
             send "&eThe Tokira guard is switched OFF." to sender
             stop
-        if argument 2 is "on":
+        if arg-2 is "on":
             delete {tokira.guard.disabled}
             send "&aThe Tokira guard is switched ON." to sender
             stop
-        set {_p} to argument 1
+        set {_p} to arg-1
         if {_p} is not online:
             send "&cThat player is not online." to sender
             stop

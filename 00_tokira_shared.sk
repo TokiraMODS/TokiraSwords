@@ -858,18 +858,20 @@ command /tokira <text> <player>:
     usage: /tokira status <player> | /tokira inspect <player>
     executable by: players and console
     trigger:
-        if argument 1 is not "status" and argument 1 is not "inspect":
-            send "&cUsage: /tokira status <player> | /tokira inspect <player>" to sender
-            stop
+        set {_cmd} to arg-1
+        if {_cmd} is not "status":
+            if {_cmd} is not "inspect":
+                send "&cUsage: /tokira status <player> | /tokira inspect <player>" to sender
+                stop
         if sender is a player:
             if sender is not op:
                 send "&cOnly operators can use this command." to sender
                 stop
-        set {_p} to argument 2
+        set {_p} to arg-2
         if {_p} is not online:
             send "&cThat player is not online." to sender
             stop
-        if argument 1 is "inspect":
+        if {_cmd} is "inspect":
             # The report the operator uses to find the legacy swords of a
             # player.  It only READS the items.  The display name is printed
             # so that the operator can recognise the sword - it is never
@@ -979,17 +981,17 @@ command /tokira-window <text>:
                 stop
         if {tokira.migration.count} is not set:
             set {tokira.migration.count} to 0
-        if argument 1 is "open":
+        if arg-1 is "open":
             set {tokira.migration.open} to true
             send "&aThe legacy migration window is OPEN." to sender
             send "&7Every migration is written to the audit log." to sender
             stop
-        if argument 1 is "close":
+        if arg-1 is "close":
             set {tokira.migration.open} to false
             send "&eThe legacy migration window is CLOSED." to sender
             send "&7Migrations performed: %{tokira.migration.count}%" to sender
             stop
-        if argument 1 is "status":
+        if arg-1 is "status":
             if {tokira.migration.open} is true:
                 send "&aThe legacy migration window is OPEN." to sender
             else:
@@ -1010,9 +1012,9 @@ command /tokira-migrate <player> <text> <number>:
             if sender is not op:
                 send "&cOnly operators can migrate the legacy swords." to sender
                 stop
-        set {_p} to argument 1
-        set {_id} to argument 2
-        set {_slot} to argument 3
+        set {_p} to arg-1
+        set {_id} to arg-2
+        set {_slot} to arg-3
         if tokira_marker({_id}) is 0:
             send "&cUnknown sword id '%{_id}%'." to sender
             send "&7Use magma_cleaver, gale_rapier, venom_fang or brine_cutlass." to sender
