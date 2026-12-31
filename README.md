@@ -87,29 +87,47 @@ Every authentic sword now carries a **stable marker** in its
 
 `00_tokira_worldguard_guard.sk` switches the three abilities off while a
 player stands inside a WorldGuard region. It is a **separate file** - the
-ability scripts are not touched at all.
+four ability scripts are not touched at all.
 
-There is nothing to set up: every WorldGuard region is a guarded area.
+There is nothing to set up: every WorldGuard region is a guarded area, and
+**no server config has to be changed**.
 
-**The file name is part of the trick.** Skript loads the scripts of a
-folder in the alphabetical order of their file names and registers the
-handlers of an event in that order. Inside one event priority the handler
-that was registered first runs first, so the guard has to load **before**
-the four sword files - hence the `00_` prefix.
+### How it blocks
 
-The guard works by cancelling the click events with the **lowest** event
-priority:
+All twelve abilities start with the same two conditions:
 
 ```
-on left click with priority lowest:
+player is sneaking
+tokira_sword_id(player) is "magma_cleaver"
 ```
 
-Skript keeps one listener per event priority and calls them from `LOWEST`
-to `MONITOR`, so the guard runs before the ability scripts (which run at
-the default priority, `NORMAL`). When the event is already cancelled, the
-ability scripts skip their handlers - Skript only runs the handler of a
-cancelled event when the script asks for it with `on cancelled ...`, and
-the default is not to.
+`tokira_sword_id()` is a function of the shared library. The guard can
+**mute** a player, and a muted player makes `tokira_sword_id()` answer
+`""`. The gate above then fails and the ability does not start.
+
+That is the whole trick: **the ability is blocked by its own condition and
+not by a cancelled event.** So it does not matter
+
+* which of the two handlers runs first,
+* whether one file or the whole set is reloaded,
+* which `plugin priority` the Skript config uses.
+
+The guard keeps the mute flag up to date:
+
+```
+every 1 tick     the players that are sneaking or already muted
+every 1 second   every online player
+on player move   the players that are sneaking or already muted
+on click         the player of the click
+```
+
+A player has to *move* into a region, so the flag is correct long before
+the next click arrives.
+
+The click handlers cancel the click as well (with the **lowest** event
+priority, so the sword is not used at all inside a region) and they write
+the proof into the console. Cancelling is the nice-to-have; the mute flag
+is what actually blocks the ability.
 
 The guard mirrors the preconditions of the abilities (sneaking, holding a
 real marker backed Tokira sword), so it never touches anything else:
@@ -122,6 +140,9 @@ real marker backed Tokira sword), so it never touches anything else:
 The file needs WorldGuard, because the region list comes from Skript's
 WorldGuard hook (`regions at <location>`).
 
+If the guard script is gone, `{tokira.guard.active}` is not set and the
+shared library ignores the flags - the swords simply work again.
+
 ### Checking the guard
 
 ```
@@ -130,31 +151,17 @@ WorldGuard hook (`regions at <location>`).
 /tokiraguard <player> on   switch the guard on again
 ```
 
+The report shows the **mute flag** - that is the value the abilities
+really use:
+
+```
+mute flag: true  - the abilities are BLOCKED here
+mute flag: false - the abilities would WORK here
+```
+
 Every time the guard blocks an ability it writes one line into the console
 (`[Tokira] blocked an ability of ...`), at most every 10 seconds per
 player. If that line never appears, the guard never fired.
-
-If the console writes `[Tokira] the guard was too late for <player>` then
-the ability handler ran before the guard. Two things have to be true for
-that, and both are on the server side:
-
-1. **The Skript config sets `plugin priority: lowest`.** Then the ability
-   scripts use the same event priority as the guard and only the order in
-   which the handlers were registered decides. Set it to `normal` (the
-   default) and the guard runs at `lowest` while the abilities run at
-   `normal` - then the order does not matter any more.
-2. **The guard was reloaded on its own.** Skript unloads a single script
-   and appends its handlers at the end of the handler list, so
-   `/sk reload 00_tokira_worldguard_guard.sk` always makes the guard the
-   last one to run. Always reload the **whole** set:
-
-   ```
-   /sk reload                 <- correct
-   /sk reload <file>.sk       <- WRONG for the guard
-   ```
-
-   A full reload loads every file in the alphabetical order of its name,
-   and `00_tokira_worldguard_guard.sk` is the first one.
 
 ## Damage
 

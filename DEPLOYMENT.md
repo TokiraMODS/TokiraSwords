@@ -108,21 +108,17 @@ unaffected.
 > run before the guard and start the ability before it is blocked. Keep the
 > name as it is.
 >
-> **The Skript config should not set `plugin priority: lowest`.** That
-> option (`plugins/Skript/config.yml`) moves *every* Skript event to the
-> lowest priority - the ability scripts and the guard then share one
-> priority and only the order in which the handlers were registered
-> decides. `normal` (the default), `high` and `highest` are all fine,
-> because the guard always uses `lowest`.
+> **No server config has to be changed.** The guard does not rely on
+> the event priority to block the abilities: it *mutes* the player, and
+> the shared gate `tokira_sword_id(player) is "<sword id>"` of every
+> ability then fails. The ability is blocked by its own condition, so the
+> `plugin priority` of `plugins/Skript/config.yml` does not matter.
 >
-> **Always reload the whole set, never a single file.** Skript unloads a
-> single script and appends its handlers at the end of the handler list,
-> so `/sk reload 00_tokira_worldguard_guard.sk` makes the guard the last
-> handler to run - and the abilities then start before it can block them.
-> Use `/sk reload` without a file name; it loads every file in the
-> alphabetical order of its name, and `00_tokira_worldguard_guard.sk` is
-> the first one. The console tells you when this went wrong:
-> `[Tokira] the guard was too late for <player>`.
+> **Always reload the whole set, never a single file.** The five ability
+> scripts share one global function registry, so a partial reload breaks
+> that set. The guard is the exception - it only uses local functions and
+> the shared library - but reload the whole set anyway, it is the same
+> command.
 
 1. Copy all six `.sk` files into the Skript scripts folder.
 2. Disable stale or duplicate copies by **renaming** them with a leading `-`
@@ -180,7 +176,8 @@ currently be accepted. Use it to verify the ultimate path.
 | 15c | The guard does not touch forged swords | inside the region, an ordinary (renamed) sword must stay powerless anyway |
 | 15d | The guard really fires | the console writes `[Tokira] blocked an ability of <player> at <position>` every time an ability is blocked |
 | 15e | The report | `/tokiraguard <player>` prints the WorldGuard regions at that position, the sword in the main hand and the verdict (`BLOCKED` / `would WORK`) |
-| 15f | No race | the console never writes `[Tokira] the guard was too late` - if it does, the Skript config sets `plugin priority: lowest` and/or the guard was reloaded on its own |
+| 15f | Mute flag | `/tokiraguard <player>` inside the region shows `mute flag: true` and the console writes `[Tokira] blocked an ability of ...` when the ability is used |
+| 15g | No race | the ability does not start even if the guard's click handler runs **after** the ability handler - the mute flag blocks the ability on its own, so the event priority does not matter |
 
 ### The sword marker
 

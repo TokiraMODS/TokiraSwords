@@ -699,6 +699,18 @@ function tokira_item_id(item: itemtype) :: text:
     return tokira_marker_id(tokira_item_marker({_item}))
 
 
+# The sword id of the item the player currently holds in the main hand,
+# WITHOUT the WorldGuard guard.  The operator report and the guard itself
+# use this one, so a muted player still shows the sword they hold.
+function tokira_held_sword_id(p: player) :: text:
+    if {_p} is not online:
+        return ""
+    set {_tool} to tool of {_p}
+    if {_tool} is not set:
+        return ""
+    return tokira_item_id({_tool})
+
+
 # The sword id of the item the player currently holds in the main hand.
 #
 # The decision is made on the STABLE MARKER only.  A sword that was issued
@@ -706,14 +718,37 @@ function tokira_item_id(item: itemtype) :: text:
 # by an operator (see the controlled migration below), because its display
 # name is player controlled and cannot prove anything.
 #
-# Returns an empty text when the player holds no Tokira sword.
+# THE WORLDGUARD GUARD
+# ------------------------------------------------------------------
+#  The guard (00_tokira_worldguard_guard.sk) can MUTE a player: it writes
+#  {tokira.guard.mute.%uuid of the player%} while the player stands inside
+#  a WorldGuard region.  A muted player gets "" here.
+#
+#  Every ability of the four swords starts with
+#
+#      tokira_sword_id(player) is "<sword id>"
+#
+#  so a muted player fails that gate and the ability does not start.  The
+#  abilities are therefore blocked by their own condition and not by a
+#  cancelled event - it does not matter which handler runs first.
+#
+#  {tokira.guard.active} is only set while the guard script is loaded.  If
+#  the guard is gone, the flags are ignored and the swords work again.
+#
+# Returns an empty text when the player holds no Tokira sword or when the
+# guard has muted the player.
 function tokira_sword_id(p: player) :: text:
     if {_p} is not online:
         return ""
     set {_tool} to tool of {_p}
     if {_tool} is not set:
         return ""
-    return tokira_item_id({_tool})
+    set {_id} to tokira_item_id({_tool})
+    if {_id} is not "":
+        if {tokira.guard.active} is true:
+            if {tokira.guard.mute.%uuid of {_p}%} is true:
+                return ""
+    return {_id}
 
 
 # =============================================================================
@@ -855,13 +890,18 @@ command /tokira <text> <player>:
                     send "&7%{_label}% &8| &f%name of {_item}% &8| &7no marker" to sender
             send "&7Certify a legacy sword with /tokira-migrate %{_p}% <sword id> <slot>." to sender
             stop
-        set {_sid} to tokira_sword_id({_p})
+        set {_sid} to tokira_held_sword_id({_p})
         send "&6=== TOKIRA STATUS: %{_p}% ===" to sender
         if {_sid} is "":
             send "&7Sword held: &fnone of the four Tokira swords" to sender
             send "&7Shift+F ultimate: &cnot available (no sword)" to sender
             stop
         send "&7Sword held: &f%{_sid}%" to sender
+        if {tokira.guard.active} is true:
+            if {tokira.guard.mute.%uuid of {_p}%} is true:
+                send "&7Guard: &cthe abilities are BLOCKED here (WorldGuard region)" to sender
+            else:
+                send "&7Guard: &athe abilities are available here" to sender
         if {_p} is sneaking:
             send "&7Sneaking (Shift held): &ayes" to sender
         else:

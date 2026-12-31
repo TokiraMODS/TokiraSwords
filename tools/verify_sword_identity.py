@@ -41,6 +41,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_ROOT = os.path.dirname(HERE)
 
 SHARED = "00_tokira_shared.sk"
+GUARD_FILE = "00_tokira_worldguard_guard.sk"
 SWORD_FILES = [
     "01_magma_cleaver (2).sk",
     "02_gale_rapier (1).sk",
@@ -257,6 +258,34 @@ def main(argv):
                  "tokira_migrate_slot"):
         check(gone not in shared,
               "%s does not exist any more" % gone)
+
+    # --- the WorldGuard guard --------------------------------------------
+    # The guard blocks the abilities by muting the player: the shared gate
+    # tokira_sword_id() then answers "" and every ability fails its own
+    # condition.  That makes the block independent of the event priority,
+    # of the load order and of the Skript config.
+    check("tokira.guard.mute." in id_body,
+          "tokira_sword_id reads the mute flag of the guard",
+          id_body.strip()[:300])
+    check("tokira.guard.active" in id_body,
+          "tokira_sword_id only obeys the guard while the guard is loaded",
+          id_body.strip()[:300])
+    held_body = top_level_block(
+        shared, r"^function\s+tokira_held_sword_id\s*\(")
+    check(held_body is not None,
+          "tokira_held_sword_id exists - the raw identity without the guard")
+    held_body = held_body or ""
+    check("tokira.guard" not in held_body,
+          "tokira_held_sword_id ignores the guard",
+          held_body.strip()[:200])
+    guard = read(os.path.join(root, GUARD_FILE))
+    for needle in ("tokira.guard.mute.", "tokira.guard.active",
+                   "regions at location of"):
+        check(needle in guard,
+              "the guard writes %r" % needle)
+    for gone in ("tokira_in_region", "tokira_refresh_mute"):
+        check(("local function %s(" % gone) in guard,
+              "the guard defines the local function %s" % gone)
 
     # --- no automatic migration on join / load ----------------------------
     check(not re.search(r"^on (join|load)\s*:", shared, re.M),

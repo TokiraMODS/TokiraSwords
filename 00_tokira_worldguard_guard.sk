@@ -2,81 +2,46 @@
 #  00 - TOKIRA WORLDGUARD GUARD
 #  Platform : Paper 26.3 | Skript 2.12+ | WorldGuard
 #
-#  The helpers of this file are LOCAL functions ("local function ...").  A
-#  local function lives in the namespace of its own script, so it can never
-#  collide with a helper of another script - an old copy of this file that
-#  is still on the server cannot break the new one.  Only
-#  tokira_sword_id() is used from the shared library.
+#  Switches the abilities of the four Tokira swords OFF inside every
+#  WorldGuard region.  The four ability scripts are not touched.
 #
-#  Switches the four Tokira sword abilities OFF inside the WorldGuard
-#  regions.  This file does NOT touch the ability scripts - it blocks them.
-#
-#  WHY THE FILE NAME MATTERS
+#  HOW IT BLOCKS  -  no priority, no load order, no server config
 #  ------------------------------------------------------------------
-#  Skript loads the scripts of a folder in the alphabetical order of their
-#  file names and it registers the handlers of an event in that order too.
-#  Inside ONE event priority the handler that was registered FIRST runs
-#  first.  This file therefore has to load BEFORE the four sword files
-#  (01_..., 02_..., 03_..., 06_...) - otherwise an ability handler could
-#  run before this one and start the ability before it is blocked.
-#  The name "00_..." guarantees that.
+#  All twelve abilities start with the same two conditions:
 #
-#  HOW IT BLOCKS
+#      player is sneaking
+#      tokira_sword_id(player) is "magma_cleaver"
+#
+#  tokira_sword_id() is a function of the shared library.  This file can
+#  MUTE a player, and a muted player makes tokira_sword_id() answer "".
+#  The gate above then fails and the ability does not start.
+#
+#  THAT is the whole trick: the ability is blocked by its own condition
+#  and not by a cancelled event.  So it does not matter
+#
+#      * which of the two handlers runs first,
+#      * whether one file or the whole set is reloaded,
+#      * which "plugin priority" the Skript config uses.
+#
+#  This file keeps the mute flag up to date:
+#
+#      every 1 tick     the players that are sneaking or already muted
+#      every 1 second   every online player
+#      on player move   the players that are sneaking or already muted
+#      on click         the player of the click
+#
+#  A player has to MOVE into a region, so the flag is correct long
+#  before the next click arrives.
+#
+#  The click handlers cancel the click as well, so the sword is not used
+#  at all inside a region, and they write the proof into the console.
+#
+#  THE HELPERS OF THIS FILE ARE LOCAL FUNCTIONS
 #  ------------------------------------------------------------------
-#  Every ability of the four swords starts with one of these events:
-#
-#      on left click:          the primary ability
-#      on right click:         the secondary ability
-#      on swap hand items:     the ultimate
-#
-#  Skript keeps one Bukkit listener per event priority and calls them from
-#  LOWEST to MONITOR.  The ability scripts run at the default priority
-#  (NORMAL), so this guard normally runs FIRST:
-#
-#      on any left click with priority lowest:
-#
-#  When the event is cancelled here, the ability scripts skip their
-#  handlers: Skript only runs the handler of an already cancelled event
-#  when the script asks for it explicitly ("on cancelled ..."), and the
-#  default is not to.  "cancel event" also sets useItemInHand(DENY), so the
-#  click does not go on at all.
-#
-#  "on any" is used on purpose.  It makes this handler run even when the
-#  click was ALREADY cancelled, so the guard can notice the one case in
-#  which it loses: the ability handler ran first.  That happens when the
-#  ability handler and this guard share one event priority, which is the
-#  case when the Skript config sets "plugin priority" to "lowest".  Then
-#  only the order in which the handlers were registered decides, and that
-#  order is the order in which the files were loaded.
-#
-#  THAT MEANS: ALWAYS RELOAD THE WHOLE SET, NEVER ONE FILE.
-#
-#      /sk reload                    <- correct, loads the files by name
-#      /sk reload 00_tokira_...sk    <- WRONG, puts this file LAST
-#
-#  Skript unloads a single script and appends its handlers at the end of
-#  the handler list, so a single file reload always makes that file the
-#  last one to run.  A full reload loads every file in the alphabetical
-#  order of its name, and "00_..." is the first one - that is the second
-#  half of the trick.
-#
-#  When the guard loses the race it writes
-#
-#      [Tokira] the guard was too late for <player>
-#
-#  into the console instead of failing silently.
-#
-#  WHAT IS BLOCKED
-#  ------------------------------------------------------------------
-#  Only the abilities.  A normal attack, a normal item use and the rest of
-#  the game keep working exactly as before.
-#
-#  The guard mirrors the preconditions of the abilities, so it never
-#  touches anything else:
-#
-#      * the player is sneaking                - the ability key
-#      * the player holds a real Tokira sword  - marker backed identity
-#      * the player stands in a WorldGuard region
+#  A local function lives in the namespace of its own script, so it can
+#  never collide with the helper of another script - an old copy of this
+#  file that is still on the server cannot break the new one.  Only
+#  tokira_held_sword_id() is used from the shared library.
 #
 #  REQUIRES WorldGuard.  The regions come from Skript's WorldGuard hook
 #  ("regions at <location>").  Without WorldGuard the expression does not
@@ -93,9 +58,18 @@
 
 # TRUE when the player stands inside a WorldGuard region.
 local function tokira_in_region(p: player) :: boolean:
+    set {_found} to false
     loop regions at location of {_p}:
-        return true
-    return false
+        set {_found} to true
+        stop loop
+    return {_found}
+
+
+# Writes the mute flag of one player.  This is the flag that the shared
+# library reads in tokira_sword_id().
+local function tokira_refresh_mute(p: player):
+    if {_p} is online:
+        set {tokira.guard.mute.%uuid of {_p}%} to tokira_in_region({_p})
 
 
 # The proof that the guard fired: one console line per blocked ability.
@@ -107,60 +81,95 @@ local function tokira_guard_blocked(p: player):
     send "&7[Tokira] blocked an ability of %{_p}% at %location of {_p}%" to console
 
 
-# The proof that the guard lost the race: another handler cancelled the
-# click before the guard could see it.
-local function tokira_guard_late(p: player):
-    if {tokira.guard.late.%uuid of {_p}%} is set:
-        if now is less than {tokira.guard.late.%uuid of {_p}%} + 10 seconds:
+# The canary: the click was already cancelled when the guard saw it.
+# The abilities cannot do that any more (their gate fails), so something
+# else cancelled it - it is worth a look.
+local function tokira_guard_cancelled(p: player):
+    if {tokira.guard.cancelled.%uuid of {_p}%} is set:
+        if now is less than {tokira.guard.cancelled.%uuid of {_p}%} + 10 seconds:
             stop
-    set {tokira.guard.late.%uuid of {_p}%} to now
-    send "&c[Tokira] the guard was too late for %{_p}% - an ability handler ran first." to console
-    send "&c[Tokira] Use a FULL /sk reload (no file name) and set 'plugin priority' to normal in the Skript config." to console
+    set {tokira.guard.cancelled.%uuid of {_p}%} to now
+    send "&e[Tokira] the click of %{_p}% was already cancelled inside a region." to console
+
+
+# Keep the flag fresh for the players that can start an ability right
+# now.  The ability gate reads the flag, so it has to be correct BEFORE
+# the click arrives - that is why this does not depend on the click.
+every 1 tick:
+    loop all players:
+        if loop-player is sneaking:
+            tokira_refresh_mute(loop-player)
+        else if {tokira.guard.mute.%uuid of loop-player%} is true:
+            set {tokira.guard.mute.%uuid of loop-player%} to false
+
+
+# The safety net: every player, every second.  It also clears the flag
+# of a player that stands still outside a region.
+every 1 second:
+    loop all players:
+        tokira_refresh_mute(loop-player)
+
+
+# A player that walks into a region while it sneaks gets the flag in
+# the same tick.
+on player move:
+    if player is sneaking:
+        tokira_refresh_mute(player)
+    else if {tokira.guard.mute.%uuid of player%} is true:
+        set {tokira.guard.mute.%uuid of player%} to false
+
+
+# A player that joins gets the flag before the first click.
+on player join:
+    tokira_refresh_mute(player)
 
 
 # The primary ability - Shift + Left-Click.
 on any left click with priority lowest:
     if {tokira.guard.disabled} is set:
         stop
-    if event is cancelled:
-        tokira_guard_late(player)
-        stop
-    player is sneaking
-    tokira_sword_id(player) is not ""
-    tokira_in_region(player) is true
-    cancel event
-    send action bar "&cThe sword abilities are off in this WorldGuard region." to player
-    tokira_guard_blocked(player)
+    tokira_refresh_mute(player)
+    if {tokira.guard.mute.%uuid of player%} is true:
+        if player is sneaking:
+            if tokira_held_sword_id(player) is not "":
+                if event is cancelled:
+                    tokira_guard_cancelled(player)
+                else:
+                    cancel event
+                    send action bar "&cThe sword abilities are off in this WorldGuard region." to player
+                    tokira_guard_blocked(player)
 
 
 # The secondary ability - Shift + Right-Click.
 on any right click with priority lowest:
     if {tokira.guard.disabled} is set:
         stop
-    if event is cancelled:
-        tokira_guard_late(player)
-        stop
-    player is sneaking
-    tokira_sword_id(player) is not ""
-    tokira_in_region(player) is true
-    cancel event
-    send action bar "&cThe sword abilities are off in this WorldGuard region." to player
-    tokira_guard_blocked(player)
+    tokira_refresh_mute(player)
+    if {tokira.guard.mute.%uuid of player%} is true:
+        if player is sneaking:
+            if tokira_held_sword_id(player) is not "":
+                if event is cancelled:
+                    tokira_guard_cancelled(player)
+                else:
+                    cancel event
+                    send action bar "&cThe sword abilities are off in this WorldGuard region." to player
+                    tokira_guard_blocked(player)
 
 
 # The ultimate - Shift + F.
 on any swap hand items with priority lowest:
     if {tokira.guard.disabled} is set:
         stop
-    if event is cancelled:
-        tokira_guard_late(player)
-        stop
-    player is sneaking
-    tokira_sword_id(player) is not ""
-    tokira_in_region(player) is true
-    cancel event
-    send action bar "&cThe sword abilities are off in this WorldGuard region." to player
-    tokira_guard_blocked(player)
+    tokira_refresh_mute(player)
+    if {tokira.guard.mute.%uuid of player%} is true:
+        if player is sneaking:
+            if tokira_held_sword_id(player) is not "":
+                if event is cancelled:
+                    tokira_guard_cancelled(player)
+                else:
+                    cancel event
+                    send action bar "&cThe sword abilities are off in this WorldGuard region." to player
+                    tokira_guard_blocked(player)
 
 
 # The report and the switch of the operator.
@@ -184,26 +193,40 @@ command /tokiraguard <player> [<text>]:
         if {_p} is not online:
             send "&cThat player is not online." to sender
             stop
+        tokira_refresh_mute({_p})
         send "&6=== TOKIRA GUARD REPORT: %{_p}% ===" to sender
         if {tokira.guard.disabled} is set:
             send "&7guard state: &cOFF" to sender
         else:
             send "&7guard state: &aON" to sender
-        send "&7sword in the main hand: &f%tokira_sword_id({_p})%" to sender
+        send "&7sword in the main hand: &f%tokira_held_sword_id({_p})%" to sender
         if {_p} is sneaking:
             send "&7sneaking: &aYES" to sender
         else:
             send "&7sneaking: &cNO" to sender
         send "&7position: &f%location of {_p}%" to sender
         send "&7WorldGuard regions here: &f%regions at location of {_p}%" to sender
-        if tokira_in_region({_p}) is true:
-            send "&7verdict: &athe ability is BLOCKED here" to sender
+        if {tokira.guard.mute.%uuid of {_p}%} is true:
+            send "&7mute flag: &ctrue - the abilities are BLOCKED here" to sender
         else:
-            send "&7verdict: &cthe ability would WORK here (no region)" to sender
+            send "&7mute flag: &afalse - the abilities would WORK here" to sender
         send "&7If the verdict is right but the ability still works, look for" to sender
-        send "&7'the guard was too late' in the console and for 'plugin" to sender
-        send "&7priority' in the Skript config." to sender
+        send "&7'[Tokira] blocked an ability of' in the console." to sender
 
 
 on load:
+    set {tokira.guard.active} to true
+    loop all players:
+        tokira_refresh_mute(loop-player)
     send "&7[Tokira] WorldGuard guard loaded. /tokiraguard <player> shows what it sees." to console
+
+
+# When the guard goes away the abilities have to work again, so the
+# mute flag is switched off here.  Without {tokira.guard.active} the
+# shared library ignores the flags of the players.
+on unload:
+    set {tokira.guard.active} to false
+    loop all players:
+        delete {tokira.guard.mute.%uuid of loop-player%}
+        delete {tokira.guard.blocked.%uuid of loop-player%}
+        delete {tokira.guard.cancelled.%uuid of loop-player%}
