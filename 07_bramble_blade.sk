@@ -301,6 +301,38 @@ local function bramble_nearest(p: player, o: location, f: vector, r: number) :: 
     return {_best}
 
 
+# The vine sweeps through everything on its way.  The loop lives in its own
+# function, so the element is an unambiguous loop-value - a plain
+# loop-value inside a nested loop is ambiguous in Skript and needs an
+# index, and the index is not worth guessing about.
+local function bramble_sweep(targets: entities, p: player, head: location):
+    loop {_targets::*}:
+        set {_e} to loop-value
+        if {_e} is valid:
+            if distance between location of {_e} and {_head} <= 1.8:
+                if {_done_bv::%uuid of {_e}%} is not set:
+                    set {_done_bv::%uuid of {_e}%} to true
+                    if magma_valid({_p}, {_e}) is true:
+                        magma_hurt({_e}, 8, {_p})
+                        bramble_root({_e}, 2 seconds)
+                        bramble_burst(location of {_e})
+                        play sound "entity.spider.hiss" with volume 1.6 with pitch 0.7 at location of {_e}
+                        play sound "entity.player.attack.crit" with volume 1.4 with pitch 1.0 at location of {_e}
+
+
+# The contact check of the ultimate aura.  It returns the first enemy that
+# the aura touches, or nothing at all.
+local function bramble_contact(p: player, near: entities) :: entity:
+    set {_found} to null
+    loop {_near::*}:
+        set {_e} to loop-value
+        if {_e} is valid:
+            if magma_valid({_p}, {_e}) is true:
+                set {_found} to {_e}
+                stop loop
+    return {_found}
+
+
 # ---------------- ABILITY 3D MODEL (29 part native voxel rig) ----------------
 #
 #  The Bramble Blade is a living sword of dark oak and thorns:
@@ -436,20 +468,7 @@ on left click:
         bramble_vine({_hand}, {_end}, {_fr}, 2)
         set {_hp} to bramble_lerp({_hand}, {_end}, {_fr})
 
-        loop {_targets::*}:
-            # This loop sits inside "loop 12 times", so the plain
-            # loop-value is ambiguous - the element is loop-value-2.
-            set {_e} to loop-value-2
-            if {_e} is valid:
-                if distance between location of {_e} and {_hp} <= 1.8:
-                    if {_done_bv::%uuid of {_e}%} is not set:
-                        set {_done_bv::%uuid of {_e}%} to true
-                        if magma_valid(player, {_e}) is true:
-                            magma_hurt({_e}, 8, player)
-                            bramble_root({_e}, 2 seconds)
-                            bramble_burst(location of {_e})
-                            play sound "entity.spider.hiss" with volume 1.6 with pitch 0.7 at location of {_e}
-                            play sound "entity.player.attack.crit" with volume 1.4 with pitch 1.0 at location of {_e}
+        bramble_sweep({_targets::*}, player, {_hp})
         wait 1 tick
 
     # The vines hit the ground.
@@ -622,16 +641,10 @@ on swap hand items:
 
         # Contact detection.
         set {_near::*} to all players in radius 3.5 around player
-        loop {_near::*}:
-            # This loop sits inside "loop 20 times", so the plain
-            # loop-value is ambiguous - the element is loop-value-2.
-            set {_e} to loop-value-2
-            if {_e} is valid:
-                if magma_valid(player, {_e}) is true:
-                    set {_hit} to true
-                    set {_target} to {_e}
-                    stop loop
-        if {_hit} is true:
+        set {_contact} to bramble_contact(player, {_near::*})
+        if {_contact} is set:
+            set {_hit} to true
+            set {_target} to {_contact}
             stop loop
         wait 5 ticks
 

@@ -637,7 +637,7 @@ def main(argv):
                 ("magma_hurt({_v}, 20, {_p})", "ultimate"),
             ]),
             ("07_bramble_blade.sk", [
-                ("magma_hurt({_e}, 8, player)", "primary"),
+                ("magma_hurt({_e}, 8, {_p})", "primary"),
                 ("magma_hurt({_e}, 9, player)", "secondary"),
                 ("magma_hurt({_v}, 20, {_p})", "ultimate"),
             ]),
