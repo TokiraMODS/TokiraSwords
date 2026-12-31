@@ -40,6 +40,7 @@ SCRIPT_SET = [
     "01_magma_cleaver (2).sk",
     "02_gale_rapier (1).sk",
     "03_venom_fang.sk",
+    "08_tokira_worldguard_guard.sk",
     "06_brine_cutlass.sk",
 ]
 

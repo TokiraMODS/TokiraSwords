@@ -2,7 +2,7 @@
 
 ## 1. The script set
 
-All five files belong together. They share **one global function registry**
+All six files belong together. They share **one global function registry**
 (every plain `function` in Skript is global), so a partial deployment or a
 partial reload breaks the whole set.
 
@@ -13,6 +13,7 @@ partial reload breaks the whole set.
 | `02_gale_rapier (1).sk` | Gale Rapier (Common) - 29 part native block display rig |
 | `03_venom_fang.sk` | Venom Fang (Common) - 29 part native block display rig, poison pools |
 | `06_brine_cutlass.sk` | Brine Cutlass (Uncommon) - 29 part native block display rig |
+| `08_tokira_worldguard_guard.sk` | WorldGuard guard - switches the three abilities off inside every WorldGuard region (needs WorldGuard) |
 
 ### Why the shared library is its own file
 
@@ -25,7 +26,7 @@ Before this change the 33 shared helpers lived inside
 * the deployment implicitly depended on "file 01 has to be present".
 
 Now no sword script provides a helper to another sword script, so the load
-order of the five files does not matter at all.
+order of the six files does not matter at all.
 
 > **Load order is safe.** Upstream Skript runs `preLoad()` (which registers the
 > function *signatures*) for every structure of every script before it runs
@@ -56,7 +57,7 @@ The tool
    structural lint of the scripts, and aborts if either fails,
 3. disables stale or duplicate copies in the target directory with the leading
    `-` prefix,
-4. copies all five files,
+4. copies all six files,
 5. reloads **all** scripts (`skript reload`).
 
 The three local checks can also be run on their own:
@@ -69,7 +70,7 @@ python3 tools/lint_skript_structure.py              # the shape of the scripts
 
 ### 2.2 By hand
 
-You upload **exactly five files** - the five `.sk` scripts. The `tools/`
+You upload **exactly six files** - the six `.sk` scripts. The `tools/`
 folder, the README and the ability reference stay on your machine; the
 server never needs them.
 
@@ -80,12 +81,18 @@ server never needs them.
 | `02_gale_rapier (1).sk` | `tools/lint_skript_structure.py` |
 | `03_venom_fang.sk` | `tools/deploy_tokira.py` |
 | `06_brine_cutlass.sk` | `README.md`, `DEPLOYMENT.md` |
+| `08_tokira_worldguard_guard.sk` | |
 | | `custom_swords_abilities_and_cooldowns-v2.txt` |
 
 Server side you need **Skript 2.12+** and **SkBee**. Nothing else -
 DisplayEntityUtils and PacketEvents are not used any more.
 
-1. Copy all five `.sk` files into the Skript scripts folder.
+`08_tokira_worldguard_guard.sk` additionally needs **WorldGuard**. It uses
+Skript's WorldGuard hook (`regions at <location>`) and therefore only loads
+when WorldGuard is installed. Without WorldGuard the five other files are
+unaffected.
+
+1. Copy all six `.sk` files into the Skript scripts folder.
 2. Disable stale or duplicate copies by **renaming** them with a leading `-`
    (for example `-01_magma_cleaver (2).sk`). Skript ignores every file whose
    name starts with `-` (`ScriptLoader.DISABLED_SCRIPT_PREFIX`), and the old
@@ -117,7 +124,7 @@ currently be accepted. Use it to verify the ultimate path.
 
 | # | Check | How |
 |---|---|---|
-| 1 | All five scripts load | console shows no Skript errors after `/skript reload` |
+| 1 | All six scripts load | console shows no Skript errors after `/skript reload` |
 | 2 | Shift+F arms the ultimate | hold Shift, press F, action bar shows the ultimate name |
 | 3 | Ultimate hits | let an enemy walk into the 5 s aura, the cutscene must start and the hit cooldown (45/45/50/55 s) must be applied |
 | 4 | Ultimate whiffs | trigger it with nobody around, the miss cooldown (15 s) must be applied instead |
@@ -135,6 +142,10 @@ currently be accepted. Use it to verify the ultimate path.
 | 13b | No forged powers inside a name | rename an ordinary sword to `Tokira Magma Cleaver` or `Magma Cleaver of Doom`: it must keep **no** ability at all |
 | 14 | Legacy migration | `/tokira-window open`, then `/tokira inspect <player>`, then `/tokira-migrate <player> magma_cleaver <slot>`: the sword in that slot keeps its three abilities after the command, and `/tokira-window close` reports the audit |
 | 14a | The migration is not forgeable | `/tokira-migrate <player> magma_cleaver <slot>` while the window is closed: the command must be refused and the item must stay unmarked |
+| 15 | No abilities in a WorldGuard region | stand inside a WorldGuard region with an authentic sword: Shift + Left-Click, Shift + Right-Click and Shift + F must all do nothing (the action bar shows "The sword abilities are off in this area.") |
+| 15a | The guard does not leak | leave the region: all three abilities must work again |
+| 15b | The guard does not block ordinary items | inside the region, a normal attack and a normal item use must still work |
+| 15c | The guard does not touch forged swords | inside the region, an ordinary (renamed) sword must stay powerless anyway |
 
 ### The sword marker
 
@@ -186,7 +197,7 @@ migration is a controlled, audited, operator driven operation:
 | Console message | Cause | Fix |
 |---|---|---|
 | `Function 'x' with parameters [...] is already registered in global` | an old copy of a script is still enabled next to the new set | disable it with the `-` prefix |
-| `'x' is not a defined function` | a partial deploy or a partial reload | deploy all five files and run a full `/skript reload` |
+| `'x' is not a defined function` | a partial deploy or a partial reload | deploy all six files and run a full `/skript reload` |
 | a script silently does nothing | the file failed to parse | check the console for the parse error of that file |
 | the ultimate does not trigger | the player is not sneaking, the hotbar was swapped by another plugin, or a cooldown is still running | `/tokira status <player>` shows exactly which guard blocks it |
 | the script set does not load at all and the console mentions a damage source | the server runs Skript older than 2.12 - the custom damage source syntax needs Skript 2.12 and Paper 1.20.4+ | check `/skript version`, update Skript, then reload the whole set |

@@ -1,0 +1,80 @@
+# =============================================================================
+#  08 - TOKIRA WORLDGUARD GUARD
+#  Platform : Paper 26.3 | Skript 2.12+ | WorldGuard
+#
+#  Switches the four Tokira sword abilities OFF inside the WorldGuard
+#  regions.  This file does NOT touch the ability scripts - it blocks them.
+#
+#  HOW IT BLOCKS
+#  ------------------------------------------------------------------
+#  Every ability of the four swords starts with one of these events:
+#
+#      on left click:          the primary ability
+#      on right click:         the secondary ability
+#      on swap hand items:     the ultimate
+#
+#  Skript keeps one Bukkit listener per event priority and calls them from
+#  LOWEST to MONITOR.  The ability scripts run at the default priority
+#  (NORMAL), so this guard runs FIRST:
+#
+#      on left click with priority lowest:
+#
+#  When the event is cancelled here, the ability scripts skip their
+#  handlers: Skript only runs the handler of an already cancelled event
+#  when the script asks for it explicitly ("on cancelled ..."), and the
+#  default is not to.  "cancel event" also sets useItemInHand(DENY), so the
+#  click does not go on at all.
+#
+#  WHAT IS BLOCKED
+#  ------------------------------------------------------------------
+#  Only the abilities.  A normal attack, a normal item use and the rest of
+#  the game keep working exactly as before.
+#
+#  The guard mirrors the preconditions of the abilities, so it never
+#  touches anything else:
+#
+#      * the player is sneaking                - the ability key
+#      * the player holds a real Tokira sword  - marker backed identity
+#      * the player stands in a WorldGuard region
+#
+#  REQUIRES WorldGuard.  The regions come from Skript's WorldGuard hook
+#  ("regions at <location>"), so this file only loads with WorldGuard.
+# =============================================================================
+
+
+# TRUE when the player stands inside a WorldGuard region.
+function tokira_in_region(p: player) :: boolean:
+    loop regions at location of {_p}:
+        return true
+    return false
+
+
+# The primary ability - Shift + Left-Click.
+on left click with priority lowest:
+    player is sneaking
+    tokira_sword_id(player) is not ""
+    tokira_in_region(player) is true
+    cancel event
+    send action bar "&cThe sword abilities are off in this area." to player
+
+
+# The secondary ability - Shift + Right-Click.
+on right click with priority lowest:
+    player is sneaking
+    tokira_sword_id(player) is not ""
+    tokira_in_region(player) is true
+    cancel event
+    send action bar "&cThe sword abilities are off in this area." to player
+
+
+# The ultimate - Shift + F.
+on swap hand items with priority lowest:
+    player is sneaking
+    tokira_sword_id(player) is not ""
+    tokira_in_region(player) is true
+    cancel event
+    send action bar "&cThe sword abilities are off in this area." to player
+
+
+on load:
+    send "&7[Tokira] WorldGuard guard loaded." to console

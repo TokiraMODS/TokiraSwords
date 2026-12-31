@@ -3,16 +3,17 @@
 deploy_tokira.py - deploy the complete Tokira Sword script set and reload it
 as a whole.
 
-The set is five files that have to live on the server TOGETHER:
+The set is six files that have to live on the server TOGETHER:
 
     00_tokira_shared.sk        the shared core library (38 helpers)
     01_magma_cleaver (2).sk    Magma Cleaver
     02_gale_rapier (1).sk      Gale Rapier
     03_venom_fang.sk           Venom Fang
+    08_tokira_worldguard_guard.sk  WorldGuard guard (blocks the abilities)
     06_brine_cutlass.sk        Brine Cutlass
 
 Why "together" matters: Skript registers a plain `function` in the GLOBAL
-namespace, so all five files share one function registry.  Reloading only a
+namespace, so all six files share one function registry.  Reloading only a
 part of the set unregisters the functions of the reloaded files and
 INVALIDATES the references the other files hold (Functions#unregisterFunction
 -> FunctionReference#invalidate), which is what produced the original

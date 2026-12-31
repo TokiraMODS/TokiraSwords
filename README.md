@@ -83,6 +83,39 @@ Every authentic sword now carries a **stable marker** in its
   the very same marker, so a reissued sword is indistinguishable from a
   migrated one.
 
+## No abilities inside WorldGuard regions
+
+`08_tokira_worldguard_guard.sk` switches the three abilities off while a
+player stands inside a WorldGuard region. It is a **separate file** - the
+ability scripts are not touched at all.
+
+There is nothing to set up: every WorldGuard region is a guarded area.
+
+The guard works by cancelling the click events with the **lowest** event
+priority:
+
+```
+on left click with priority lowest:
+```
+
+Skript keeps one listener per event priority and calls them from `LOWEST`
+to `MONITOR`, so the guard runs before the ability scripts (which run at
+the default priority, `NORMAL`). When the event is already cancelled, the
+ability scripts skip their handlers - Skript only runs the handler of a
+cancelled event when the script asks for it with `on cancelled ...`, and
+the default is not to.
+
+The guard mirrors the preconditions of the abilities (sneaking, holding a
+real marker backed Tokira sword), so it never touches anything else:
+
+* only the abilities are blocked - a normal attack, a normal item use and
+  the rest of the game keep working as before;
+* an ordinary sword or a renamed copy is not affected, because it has no
+  ability to block in the first place.
+
+The file needs WorldGuard, because the region list comes from Skript's
+WorldGuard hook (`regions at <location>`).
+
 ## Damage
 
 All damage goes through the shared helper `magma_hurt()` in
@@ -111,10 +144,10 @@ One heart is two hit points, so the Magma Cleaver's primary hit removes 24 HP
 from an unarmoured target and exactly the same 24 HP from a target in full
 diamond armour.
 
-## The five files are one unit
+## The six files are one unit
 
 Every plain `function` in Skript is registered in the **global** namespace, so
-all five files share one function registry. Deploy them together and reload
+all six files share one function registry. Deploy them together and reload
 the **whole** script set (`/skript reload`) - never a single file. See
 [DEPLOYMENT.md](DEPLOYMENT.md) for the full procedure, the live verification
 checklist and the troubleshooting table.

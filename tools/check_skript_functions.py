@@ -58,6 +58,17 @@ SCRIPT_SET = [
     "01_magma_cleaver (2).sk",
     "02_gale_rapier (1).sk",
     "03_venom_fang.sk",
+    "08_tokira_worldguard_guard.sk",
+    "06_brine_cutlass.sk",
+]
+
+# The four scripts that own the abilities.  The gameplay invariants of the
+# strict mode apply to THESE scripts only - 08_tokira_worldguard_guard.sk is
+# a guard that blocks the abilities, not an ability itself.
+SWORD_SCRIPT_SET = [
+    "01_magma_cleaver (2).sk",
+    "02_gale_rapier (1).sk",
+    "03_venom_fang.sk",
     "06_brine_cutlass.sk",
 ]
 
@@ -546,7 +557,7 @@ def main(argv):
                 fail("%s: the sword rig is not registered for cleanup" % sname)
 
         # --- universal Shift+F ---------------------------------------------
-        for sname in SCRIPT_SET[1:]:
+        for sname in SWORD_SCRIPT_SET:
             t = texts[sname]
             if "on swap hand items:" not in t:
                 fail("%s: the Shift+F handler is missing" % sname)
@@ -637,14 +648,14 @@ def main(argv):
                  "5 / 8 / 11 hearts is missing")
 
         # --- complete cleanup of the cutscene props ------------------------
-        for sname in SCRIPT_SET[1:]:
+        for sname in SWORD_SCRIPT_SET:
             t = texts[sname]
             if "mc_props_set(" not in t:
                 fail("%s: the ultimate does not register its cutscene props, "
                      "an interrupted cutscene would leave models behind" % sname)
 
         # --- cleanup uses "victim", never a bare "player" ------------------
-        for sname in SCRIPT_SET[1:]:
+        for sname in SWORD_SCRIPT_SET:
             t = texts[sname]
             m = re.search(r"on death of player:\n((?:    .*\n)*)", t)
             if not m:
@@ -667,7 +678,7 @@ def main(argv):
         #  server uptime, so the second activation of an ability never
         #  damaged anything (and in Gale's case only the first of the three
         #  thrusts ever landed).
-        for sname in SCRIPT_SET[1:]:
+        for sname in SWORD_SCRIPT_SET:
             t = texts[sname]
             for m in re.finditer(r"\{(_done_[a-z]+)::", t):
                 name = m.group(1)
@@ -692,7 +703,7 @@ def main(argv):
                  "it damages the victim" % SCRIPT_SET[0])
 
         # --- every sword has to damage its targets -------------------------
-        for sname in SCRIPT_SET[1:]:
+        for sname in SWORD_SCRIPT_SET:
             if "magma_hurt(" not in texts[sname]:
                 fail("%s: the script never calls magma_hurt" % sname)
 
