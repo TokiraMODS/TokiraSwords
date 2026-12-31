@@ -44,9 +44,23 @@
 #  "on any" is used on purpose.  It makes this handler run even when the
 #  click was ALREADY cancelled, so the guard can notice the one case in
 #  which it loses: the ability handler ran first.  That happens when the
-#  Skript config sets "plugin priority" to "lowest", because then the
-#  ability scripts use the very same priority as this guard and only the
-#  load order decides.  In that case the guard writes
+#  ability handler and this guard share one event priority, which is the
+#  case when the Skript config sets "plugin priority" to "lowest".  Then
+#  only the order in which the handlers were registered decides, and that
+#  order is the order in which the files were loaded.
+#
+#  THAT MEANS: ALWAYS RELOAD THE WHOLE SET, NEVER ONE FILE.
+#
+#      /sk reload                    <- correct, loads the files by name
+#      /sk reload 00_tokira_...sk    <- WRONG, puts this file LAST
+#
+#  Skript unloads a single script and appends its handlers at the end of
+#  the handler list, so a single file reload always makes that file the
+#  last one to run.  A full reload loads every file in the alphabetical
+#  order of its name, and "00_..." is the first one - that is the second
+#  half of the trick.
+#
+#  When the guard loses the race it writes
 #
 #      [Tokira] the guard was too late for <player>
 #
@@ -100,7 +114,8 @@ local function tokira_guard_late(p: player):
         if now is less than {tokira.guard.late.%uuid of {_p}%} + 10 seconds:
             stop
     set {tokira.guard.late.%uuid of {_p}%} to now
-    send "&c[Tokira] the guard was too late for %{_p}% - an ability handler ran first. Check 'plugin priority' in the Skript config." to console
+    send "&c[Tokira] the guard was too late for %{_p}% - an ability handler ran first." to console
+    send "&c[Tokira] Use a FULL /sk reload (no file name) and set 'plugin priority' to normal in the Skript config." to console
 
 
 # The primary ability - Shift + Left-Click.

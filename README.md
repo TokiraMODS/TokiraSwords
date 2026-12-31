@@ -135,10 +135,26 @@ Every time the guard blocks an ability it writes one line into the console
 player. If that line never appears, the guard never fired.
 
 If the console writes `[Tokira] the guard was too late for <player>` then
-the ability handler ran before the guard. That happens when the Skript
-config sets `plugin priority: lowest`, because then the ability scripts use
-the same event priority as the guard and only the load order decides - and
-that is why the guard is called `00_tokira_worldguard_guard.sk`.
+the ability handler ran before the guard. Two things have to be true for
+that, and both are on the server side:
+
+1. **The Skript config sets `plugin priority: lowest`.** Then the ability
+   scripts use the same event priority as the guard and only the order in
+   which the handlers were registered decides. Set it to `normal` (the
+   default) and the guard runs at `lowest` while the abilities run at
+   `normal` - then the order does not matter any more.
+2. **The guard was reloaded on its own.** Skript unloads a single script
+   and appends its handlers at the end of the handler list, so
+   `/sk reload 00_tokira_worldguard_guard.sk` always makes the guard the
+   last one to run. Always reload the **whole** set:
+
+   ```
+   /sk reload                 <- correct
+   /sk reload <file>.sk       <- WRONG for the guard
+   ```
+
+   A full reload loads every file in the alphabetical order of its name,
+   and `00_tokira_worldguard_guard.sk` is the first one.
 
 ## Damage
 
