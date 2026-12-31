@@ -2,6 +2,12 @@
 #  00 - TOKIRA WORLDGUARD GUARD
 #  Platform : Paper 26.3 | Skript 2.12+ | WorldGuard
 #
+#  The helpers of this file are LOCAL functions ("local function ...").  A
+#  local function lives in the namespace of its own script, so it can never
+#  collide with a helper of another script - an old copy of this file that
+#  is still on the server cannot break the new one.  Only
+#  tokira_sword_id() is used from the shared library.
+#
 #  Switches the four Tokira sword abilities OFF inside the WorldGuard
 #  regions.  This file does NOT touch the ability scripts - it blocks them.
 #
@@ -72,14 +78,14 @@
 
 
 # TRUE when the player stands inside a WorldGuard region.
-function tokira_in_region(p: player) :: boolean:
+local function tokira_in_region(p: player) :: boolean:
     loop regions at location of {_p}:
         return true
     return false
 
 
 # The proof that the guard fired: one console line per blocked ability.
-function tokira_guard_blocked(p: player):
+local function tokira_guard_blocked(p: player):
     if {tokira.guard.blocked.%uuid of {_p}%} is set:
         if now is less than {tokira.guard.blocked.%uuid of {_p}%} + 10 seconds:
             stop
@@ -89,7 +95,7 @@ function tokira_guard_blocked(p: player):
 
 # The proof that the guard lost the race: another handler cancelled the
 # click before the guard could see it.
-function tokira_guard_late(p: player):
+local function tokira_guard_late(p: player):
     if {tokira.guard.late.%uuid of {_p}%} is set:
         if now is less than {tokira.guard.late.%uuid of {_p}%} + 10 seconds:
             stop

@@ -2,9 +2,16 @@
 
 ## 1. The script set
 
-All six files belong together. They share **one global function registry**
-(every plain `function` in Skript is global), so a partial deployment or a
-partial reload breaks the whole set.
+All six files belong together. The five ability files share **one global
+function registry** (every plain `function` in Skript is global), so a
+partial deployment or a partial reload breaks that set.
+
+`00_tokira_worldguard_guard.sk` is the exception: its three helpers are
+**local functions** (`local function ...`), which live in the namespace of
+their own script. They can never collide with a helper of another script,
+so an old copy of the guard that is still on the server cannot break the
+new one. The guard only borrows `tokira_sword_id()` from the shared
+library.
 
 | File | Contents |
 |---|---|
@@ -56,7 +63,8 @@ The tool
 2. runs the behavioural verification of the sword identity and the
    structural lint of the scripts, and aborts if either fails,
 3. disables stale or duplicate copies in the target directory with the leading
-   `-` prefix,
+   `-` prefix (this is what removes an old `08_tokira_worldguard_guard.sk`
+   after the guard moved to `00_`),
 4. copies all six files,
 5. reloads **all** scripts (`skript reload`).
 
