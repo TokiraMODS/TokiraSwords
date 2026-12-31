@@ -60,9 +60,10 @@ SCRIPT_SET = [
     "02_gale_rapier (1).sk",
     "03_venom_fang.sk",
     "06_brine_cutlass.sk",
+    "07_bramble_blade.sk",
 ]
 
-# The four scripts that own the abilities.  The gameplay invariants of the
+# The five scripts that own the abilities.  The gameplay invariants of the
 # strict mode apply to THESE scripts only - 00_tokira_worldguard_guard.sk is
 # a guard that blocks the abilities, not an ability itself.
 SWORD_SCRIPT_SET = [
@@ -70,6 +71,7 @@ SWORD_SCRIPT_SET = [
     "02_gale_rapier (1).sk",
     "03_venom_fang.sk",
     "06_brine_cutlass.sk",
+    "07_bramble_blade.sk",
 ]
 
 # The file that is supposed to own the shared core library.
@@ -493,6 +495,7 @@ def main(argv):
             ("02_gale_rapier (1).sk", "gale_rapier", 5, 13, 45),
             ("03_venom_fang.sk", "venom_fang", 6, 14, 50),
             ("06_brine_cutlass.sk", "brine_cutlass", 6, 15, 55),
+            ("07_bramble_blade.sk", "bramble_blade", 7, 16, 60),
         ]
         for sname, sid, pri, sec, ult in spec:
             t = texts[sname]
@@ -507,7 +510,7 @@ def main(argv):
                 elif int(m.group(1)) != want:
                     fail("%s: %s cooldown is %ss, expected %ss"
                          % (sname, label, m.group(1), want))
-            # the ultimate whiff cooldown is 15s for all four swords
+            # the ultimate whiff cooldown is 15s for every sword
             pat = (re.escape("{cd.ult.%%uuid of player%%.%s}" % sid) +
                    r" to now \+ 15 seconds")
             if not re.search(pat, t):
@@ -532,7 +535,8 @@ def main(argv):
         for sname, fn, want in (("01_magma_cleaver (2).sk", "mc_build_magma", 29),
                                 ("06_brine_cutlass.sk", "brine_build_rig", 29),
                                 ("02_gale_rapier (1).sk", "gale_build_rig", 29),
-                                ("03_venom_fang.sk", "venom_build_rig", 29)):
+                                ("03_venom_fang.sk", "venom_build_rig", 29),
+                                ("07_bramble_blade.sk", "bramble_build_rig", 29)):
             body = block_of(texts[sname], fn)
             if body is None:
                 fail("%s: the model builder %s is missing" % (sname, fn))
@@ -549,7 +553,8 @@ def main(argv):
             if "iron_sword" in texts[sname] or "mc_sword_display" in texts[sname]:
                 fail("%s: the generic item display blade is still in use" % sname)
         # Every rig has to be moved and removed through the shared helpers.
-        for sname in ("02_gale_rapier (1).sk", "03_venom_fang.sk"):
+        for sname in ("02_gale_rapier (1).sk", "03_venom_fang.sk",
+                      "07_bramble_blade.sk"):
             t = texts[sname]
             if "mc_rig_move(" not in t:
                 fail("%s: the sword rig is never moved" % sname)
@@ -631,6 +636,11 @@ def main(argv):
                 ("magma_hurt(loop-value-2, 9, player)", "secondary"),
                 ("magma_hurt({_v}, 20, {_p})", "ultimate"),
             ]),
+            ("07_bramble_blade.sk", [
+                ("magma_hurt({_e}, 8, player)", "primary"),
+                ("magma_hurt({_e}, 9, player)", "secondary"),
+                ("magma_hurt({_v}, 20, {_p})", "ultimate"),
+            ]),
         ]
         for sname, entries in dmg_spec:
             t = texts[sname]
@@ -707,6 +717,67 @@ def main(argv):
             if "magma_hurt(" not in texts[sname]:
                 fail("%s: the script never calls magma_hurt" % sname)
 
+        # --- the Bramble Blade checks the WorldGuard regions ITSELF ------
+        #
+        # The four older swords are blocked by the separate guard file.
+        # The Bramble Blade carries its OWN check, so it is protected even
+        # when the guard is not deployed at all.  All three of its
+        # abilities have to ask the region before they do anything.
+        bramble = texts["07_bramble_blade.sk"]
+        if "regions at location of" not in bramble:
+            fail("07_bramble_blade.sk: the WorldGuard check is missing - the "
+                 "Bramble Blade has to ask the regions itself")
+        n_guard = bramble.count("bramble_guard(player)")
+        if n_guard != 3:
+            fail("07_bramble_blade.sk: %d of the three abilities check the "
+                 "WorldGuard region, expected 3" % n_guard)
+        if "bramble_in_region" not in bramble:
+            fail("07_bramble_blade.sk: the local function bramble_in_region "
+                 "is missing")
+        # The separate guard stays as it is for the four older swords.
+        guard = texts["00_tokira_worldguard_guard.sk"]
+        if "regions at location of" not in guard:
+            fail("00_tokira_worldguard_guard.sk: the guard lost its own "
+                 "region check - it still has to block the four older swords")
+
+        # The region check of the Bramble Blade has to run BEFORE the
+        # shared gate.  The shared gate reads the mute flag of the
+        # separate guard, so a check behind it would be dead code as soon
+        # as the guard is loaded.
+        def event_body_of(text, header):
+            lines = text.split("\n")
+            pat = re.compile(r"^%s\s*$" % re.escape(header))
+            for i, line in enumerate(lines):
+                if not line or line[0].isspace():
+                    continue
+                if not pat.match(line.strip()):
+                    continue
+                out = []
+                for l2 in lines[i + 1:]:
+                    if l2.strip() == "":
+                        out.append(l2)
+                        continue
+                    if not l2[0].isspace():
+                        break
+                    out.append(l2)
+                return "\n".join(out)
+            return None
+
+        for header in ("on left click:", "on right click:", "on swap hand items:"):
+            body = event_body_of(bramble, header)
+            if body is None:
+                fail("07_bramble_blade.sk: the handler %r is missing" % header)
+                continue
+            i_region = body.find("bramble_guard(player)")
+            i_gate = body.find("tokira_sword_id(player)")
+            if i_region < 0:
+                fail("07_bramble_blade.sk: %r does not check the WorldGuard "
+                     "region" % header)
+            elif i_gate >= 0 and i_region > i_gate:
+                fail("07_bramble_blade.sk: %r checks the region AFTER the "
+                     "shared gate - the mute flag of the separate guard would "
+                     "silence the check of this file" % header)
+
         # =====================================================================
         #  ANTI FORGERY INVARIANTS
         #
@@ -752,7 +823,8 @@ def main(argv):
             wanted = {"magma_cleaver": 91001,
                       "gale_rapier": 91002,
                       "venom_fang": 91003,
-                      "brine_cutlass": 91004}
+                      "brine_cutlass": 91004,
+                      "bramble_blade": 91005}
             seen_markers = {}
             for sid, want in wanted.items():
                 pat = (re.escape('if {_id} is "%s":' % sid) +
@@ -798,11 +870,12 @@ def main(argv):
                 if gone in texts[sname]:
                     fail("%s: %s still exists" % (sname, gone))
 
-        # --- 5. all twelve ability gates have to use the shared gate ------
+        # --- 5. all fifteen ability gates have to use the shared gate -----
         for sname, sid in (("01_magma_cleaver (2).sk", "magma_cleaver"),
                            ("02_gale_rapier (1).sk", "gale_rapier"),
                            ("03_venom_fang.sk", "venom_fang"),
-                           ("06_brine_cutlass.sk", "brine_cutlass")):
+                           ("06_brine_cutlass.sk", "brine_cutlass"),
+                           ("07_bramble_blade.sk", "bramble_blade")):
             n = raw_texts[sname].count("tokira_sword_id(player)")
             if n != 3:
                 fail("%s: %d ability gates call tokira_sword_id(player), "
@@ -819,7 +892,8 @@ def main(argv):
         for sname, sid in (("01_magma_cleaver (2).sk", "magma_cleaver"),
                            ("02_gale_rapier (1).sk", "gale_rapier"),
                            ("03_venom_fang.sk", "venom_fang"),
-                           ("06_brine_cutlass.sk", "brine_cutlass")):
+                           ("06_brine_cutlass.sk", "brine_cutlass"),
+                           ("07_bramble_blade.sk", "bramble_blade")):
             if 'give tokira_sword_item("%s")' % sid not in raw_texts[sname]:
                 fail("%s: the issuance does not use tokira_sword_item(\"%s\")"
                      % (sname, sid))
@@ -857,9 +931,9 @@ def main(argv):
             print("       free animation loops, per wave hit bookkeeping and")
             print("       golden apple heart removal")
             print("  [ok] anti forgery: a display name is only ever printed,")
-            print("       the four markers are distinct, tokira_sword_id reads")
+            print("       the five markers are distinct, tokira_sword_id reads")
             print("       the marker only, the name based helpers stay gone,")
-            print("       all twelve gates use the shared gate and every sword")
+            print("       all fifteen gates use the shared gate and every sword")
             print("       is issued through tokira_sword_item()")
         else:
             print()

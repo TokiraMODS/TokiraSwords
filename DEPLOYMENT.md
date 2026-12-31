@@ -2,16 +2,18 @@
 
 ## 1. The script set
 
-All six files belong together. The five ability files share **one global
+All seven files belong together. The six ability files share **one global
 function registry** (every plain `function` in Skript is global), so a
 partial deployment or a partial reload breaks that set.
 
-`00_tokira_worldguard_guard.sk` is the exception: its three helpers are
+`00_tokira_worldguard_guard.sk` and `07_bramble_blade.sk` are the exception:
+their helpers are
 **local functions** (`local function ...`), which live in the namespace of
 their own script. They can never collide with a helper of another script,
 so an old copy of the guard that is still on the server cannot break the
 new one. The guard only borrows `tokira_sword_id()` from the shared
-library.
+library.  The Bramble Blade uses local functions as well and it checks the
+WorldGuard regions **itself** - it never depends on the separate guard.
 
 | File | Contents |
 |---|---|
@@ -20,6 +22,7 @@ library.
 | `02_gale_rapier (1).sk` | Gale Rapier (Common) - 29 part native block display rig |
 | `03_venom_fang.sk` | Venom Fang (Common) - 29 part native block display rig, poison pools |
 | `06_brine_cutlass.sk` | Brine Cutlass (Uncommon) - 29 part native block display rig |
+| `07_bramble_blade.sk` | Bramble Blade (Uncommon) - 29 part native block display rig, its **own** WorldGuard check (needs WorldGuard) |
 | `00_tokira_worldguard_guard.sk` | WorldGuard guard - switches the three abilities off inside every WorldGuard region (needs WorldGuard) |
 
 ### Why the shared library is its own file
@@ -29,11 +32,11 @@ Before this change the 33 shared helpers lived inside
 
 * a syntax error anywhere in file 01 made Skript call
   `Functions.unregisterFunction()`, which removed the shared signatures and
-  **invalidated the calls in files 02, 03 and 06** as well;
+  **invalidated the calls in files 02, 03, 06 and 07** as well;
 * the deployment implicitly depended on "file 01 has to be present".
 
 Now no sword script provides a helper to another sword script, so the load
-order of the six files does not matter at all.
+order of the seven files does not matter at all.
 
 > **Load order is safe.** Upstream Skript runs `preLoad()` (which registers the
 > function *signatures*) for every structure of every script before it runs
@@ -65,7 +68,7 @@ The tool
 3. disables stale or duplicate copies in the target directory with the leading
    `-` prefix (this is what removes an old `08_tokira_worldguard_guard.sk`
    after the guard moved to `00_`),
-4. copies all six files,
+4. copies all seven files,
 5. reloads **all** scripts (`skript reload`).
 
 The three local checks can also be run on their own:
@@ -78,7 +81,7 @@ python3 tools/lint_skript_structure.py              # the shape of the scripts
 
 ### 2.2 By hand
 
-You upload **exactly six files** - the six `.sk` scripts. The `tools/`
+You upload **exactly seven files** - the seven `.sk` scripts. The `tools/`
 folder, the README and the ability reference stay on your machine; the
 server never needs them.
 
@@ -89,15 +92,17 @@ server never needs them.
 | `02_gale_rapier (1).sk` | `tools/lint_skript_structure.py` |
 | `03_venom_fang.sk` | `tools/deploy_tokira.py` |
 | `06_brine_cutlass.sk` | `README.md`, `DEPLOYMENT.md` |
+| `07_bramble_blade.sk` | |
 | `00_tokira_worldguard_guard.sk` | |
 | | `custom_swords_abilities_and_cooldowns-v2.txt` |
 
 Server side you need **Skript 2.12+** and **SkBee**. Nothing else -
 DisplayEntityUtils and PacketEvents are not used any more.
 
-`00_tokira_worldguard_guard.sk` additionally needs **WorldGuard**. It uses
-Skript's WorldGuard hook (`regions at <location>`) and therefore only loads
-when WorldGuard is installed. Without WorldGuard the five other files are
+`00_tokira_worldguard_guard.sk` and `07_bramble_blade.sk` additionally need
+**WorldGuard**. They use Skript's WorldGuard hook (`regions at
+<location>`) and therefore only load when WorldGuard is installed. Without
+WorldGuard those two files do not parse; the five other files are
 unaffected.
 
 > **The `00_` prefix is not decoration.** Skript loads the scripts of a
@@ -114,13 +119,13 @@ unaffected.
 > ability then fails. The ability is blocked by its own condition, so the
 > `plugin priority` of `plugins/Skript/config.yml` does not matter.
 >
-> **Always reload the whole set, never a single file.** The five ability
+> **Always reload the whole set, never a single file.** The six ability
 > scripts share one global function registry, so a partial reload breaks
 > that set. The guard is the exception - it only uses local functions and
 > the shared library - but reload the whole set anyway, it is the same
 > command.
 
-1. Copy all six `.sk` files into the Skript scripts folder.
+1. Copy all seven `.sk` files into the Skript scripts folder.
 2. Disable stale or duplicate copies by **renaming** them with a leading `-`
    (for example `-01_magma_cleaver (2).sk`). Skript ignores every file whose
    name starts with `-` (`ScriptLoader.DISABLED_SCRIPT_PREFIX`), and the old
@@ -136,8 +141,8 @@ unaffected.
    ```
 
    Do **not** use `/skript reload <file>`. Reloading a single file unregisters
-   the functions of that file and invalidates the references the other four
-   files hold - that is exactly how the original "magma_cmd is not defined"
+   the functions of that file and invalidates the references the other files
+   hold - that is exactly how the original "magma_cmd is not defined"
    failure was produced.
 
 4. Watch the console. There must be **no** red error lines and **no**
@@ -152,15 +157,15 @@ currently be accepted. Use it to verify the ultimate path.
 
 | # | Check | How |
 |---|---|---|
-| 1 | All six scripts load | console shows no Skript errors after `/skript reload` |
+| 1 | All seven scripts load | console shows no Skript errors after `/skript reload` |
 | 2 | Shift+F arms the ultimate | hold Shift, press F, action bar shows the ultimate name |
-| 3 | Ultimate hits | let an enemy walk into the 5 s aura, the cutscene must start and the hit cooldown (45/45/50/55 s) must be applied |
+| 3 | Ultimate hits | let an enemy walk into the 5 s aura, the cutscene must start and the hit cooldown (45/45/50/55/60 s) must be applied |
 | 4 | Ultimate whiffs | trigger it with nobody around, the miss cooldown (15 s) must be applied instead |
-| 5 | Cooldowns | Magma 5/12/45/15, Gale 5/13/45/15, Venom 6/14/50/15, Brine 6/15/55/15 s - confirm with `/tokira status <player>` |
+| 5 | Cooldowns | Magma 5/12/45/15, Gale 5/13/45/15, Venom 6/14/50/15, Brine 6/15/55/15, Bramble 7/16/60/15 s - confirm with `/tokira status <player>` |
 | 6 | Global ultimate lock | after a hit the lock blocks every ultimate for 30 s |
 | 7 | Models | the 29 part rig of the sword appears during the ability; nothing is left behind afterwards |
 | 8 | Damage | the victim dies with the attacker credited as the killer (`/damage` output / kill messages) |
-| 8a | Armour proof damage | hit an armoured dummy (full diamond) and an unarmoured one: the hit must remove the **same** number of hearts in both cases (Magma primary = 12 hearts, Gale ultimate = 24 hearts, Venom ultimate = 20 hearts, Brine ultimate = 20 hearts) |
+| 8a | Armour proof damage | hit an armoured dummy (full diamond) and an unarmoured one: the hit must remove the **same** number of hearts in both cases (Magma primary = 12 hearts, Gale ultimate = 24 hearts, Venom ultimate = 20 hearts, Brine ultimate = 20 hearts, Bramble ultimate = 20 hearts) |
 | 9 | Cleanup | after an ability, a disconnect, a death and a reload no display entity with the metadata `tokira_model` is left (`/skript reload` and check for leftovers) |
 | 10 | TPS | the server stays at the same TPS with the ability running; no per-tick entity scan (`/spark` or the Paper timings) |
 | 11 | Magma angle | the overhead cleave starts at -140 deg and ends at +45 deg |
@@ -178,10 +183,14 @@ currently be accepted. Use it to verify the ultimate path.
 | 15e | The report | `/tokiraguard <player>` prints the WorldGuard regions at that position, the sword in the main hand and the verdict (`BLOCKED` / `would WORK`) |
 | 15f | Mute flag | `/tokiraguard <player>` inside the region shows `mute flag: true` and the console writes `[Tokira] blocked an ability of ...` when the ability is used |
 | 15g | No race | the ability does not start even if the guard's click handler runs **after** the ability handler - the mute flag blocks the ability on its own, so the event priority does not matter |
+| 15h | The Bramble Blade guards itself | with the Bramble Blade in the hand, stand inside a WorldGuard region: all three abilities must do nothing **even when `00_tokira_worldguard_guard.sk` is not deployed at all** |
+| 15i | The Bramble root | hit an enemy with Thornbind Vines: the enemy must not be able to walk for 2 seconds and must be able to move again afterwards |
+| 15j | The Bramble dome is temporary | the dome of Overgrowth Dome must disappear after 8 seconds and it must not replace a block that was not air |
+| 15k | The Bramble tree is cleaned up | after the Strangling Overgrowth cutscene no display entity with the metadata `tokira_model` may be left behind |
 
 ### The sword marker
 
-The four swords are identified by a hidden `custom_model_data` marker, not by
+The five swords are identified by a hidden `custom_model_data` marker, not by
 their display name:
 
 | Marker | Sword |
@@ -190,6 +199,7 @@ their display name:
 | `91002` | Gale Rapier |
 | `91003` | Venom Fang |
 | `91004` | Brine Cutlass |
+| `91005` | Bramble Blade |
 
 `tokira_sword_item("<id>")` in `00_tokira_shared.sk` is the single issuance
 path - every sword that is handed out must come from it (that includes a shop
@@ -212,8 +222,8 @@ migration is a controlled, audited, operator driven operation:
 | 3 | `/tokira-migrate <player> <sword id> <slot>` | stamps the marker into that one slot |
 | 4 | `/tokira-window close` | closes the window and prints the number of migrations |
 
-* The sword id is `magma_cleaver`, `gale_rapier`, `venom_fang` or
-  `brine_cutlass`.
+* The sword id is `magma_cleaver`, `gale_rapier`, `venom_fang`,
+  `brine_cutlass` or `bramble_blade`.
 * The slot number is the one from the inspect report: `0-8` hotbar, `9-35`
   inventory, `36-39` armour, `40` off hand, `41` main hand.
 * The migration refuses an empty slot, a slot that already carries a marker
@@ -221,7 +231,7 @@ migration is a controlled, audited, operator driven operation:
 * Every migration is appended to the audit log `{tokira.migration.log}`;
   `/tokira-window status` prints it.
 * An item that cannot be certified is simply reissued:
-  `/magmacleaver give <player>` (and its three sisters). A reissued sword
+  `/magmacleaver give <player>` (and its four sisters). A reissued sword
   carries the very same marker as a migrated one.
 
 ## 4. Troubleshooting
@@ -229,7 +239,7 @@ migration is a controlled, audited, operator driven operation:
 | Console message | Cause | Fix |
 |---|---|---|
 | `Function 'x' with parameters [...] is already registered in global` | an old copy of a script is still enabled next to the new set | disable it with the `-` prefix |
-| `'x' is not a defined function` | a partial deploy or a partial reload | deploy all six files and run a full `/skript reload` |
+| `'x' is not a defined function` | a partial deploy or a partial reload | deploy all seven files and run a full `/skript reload` |
 | a script silently does nothing | the file failed to parse | check the console for the parse error of that file |
 | the ultimate does not trigger | the player is not sneaking, the hotbar was swapped by another plugin, or a cooldown is still running | `/tokira status <player>` shows exactly which guard blocks it |
 | the script set does not load at all and the console mentions a damage source | the server runs Skript older than 2.12 - the custom damage source syntax needs Skript 2.12 and Paper 1.20.4+ | check `/skript version`, update Skript, then reload the whole set |
@@ -242,7 +252,7 @@ In vanilla Minecraft **F is the swap-offhand key** and the server reports that
 key press as `PlayerSwapHandItemsEvent`, which Skript exposes as
 `on swap hand items`. `player is sneaking` is the Shift key being held, so
 the two conditions together are the true, universal Shift+F input - identical
-for all four swords.
+for every sword of the set.
 
 Skript's newer `on input key press` event **cannot** be used for this: the
 Bukkit `PlayerInputEvent` only carries the movement keys (forward, back, left,
@@ -252,7 +262,7 @@ at all (see the `InputKey` enum in `org.skriptlang.skript.bukkit.input`).
 `cancel event` stops the offhand from really being swapped, so Shift+F never
 rearranges the hotbar.
 
-All four swords run their ultimate through the shared `tokira_ult_gate()`
+Every sword runs its ultimate through the shared `tokira_ult_gate()`
 helper in `00_tokira_shared.sk`, so the guards (cutscene / running aura / 30 s
 global lock / ultimate cooldown) are literally the same code for every sword.
 

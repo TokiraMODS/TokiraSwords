@@ -14,7 +14,7 @@
 # =============================================================================
 #  WHY THIS FILE EXISTS
 #  ---------------------------------------------------------------------------
-#  The four sword scripts all need the same helpers (vector maths, display
+#  The five sword scripts all need the same helpers (vector maths, display
 #  model handling, cutscene camera rig, damage, cooldowns, cleanup).  Those
 #  helpers used to live inside 01_magma_cleaver (2).sk, which meant:
 #    * a syntax error anywhere in file 01 unregistered its function
@@ -42,7 +42,7 @@
 #     every script through preLoad() (which registers the function SIGNATURES)
 #     before ANY structure goes through load() (which parses the bodies), so a
 #     call always finds its signature no matter which file is parsed first.
-#  4) Deploy this file TOGETHER with the four sword files and reload the WHOLE
+#  4) Deploy this file TOGETHER with the five sword files and reload the WHOLE
 #     script set.  Reloading a single file invalidates the function
 #     references of the other files (Functions#unregisterFunction ->
 #     FunctionReference#invalidate), which is exactly how the old
@@ -523,9 +523,9 @@ function magma_flash(p: player, v: player):
 # =============================================================================
 #  UNIVERSAL ULTIMATE GATE  (Shift + F)
 # =============================================================================
-#  All four swords arm their ultimate in exactly the same way and with exactly
+#  Every sword arms its ultimate in exactly the same way and with exactly
 #  the same guards, so the gate lives here instead of being copy-pasted four
-#  times (four copies are exactly how the swords drifted apart before).
+#  times (copy-pasted copies are exactly how the swords drifted apart before).
 #
 #  tokira_ult_gate() returns TRUE only when the ultimate may start:
 #    * the player is online and not inside a cutscene
@@ -562,7 +562,7 @@ function tokira_ult_gate(p: player, id: text) :: boolean:
 # =============================================================================
 #  THE BUG THIS FIXES
 #  ------------------------------------------------------------------
-#  The four swords used to be identified by their DISPLAY NAME:
+#  The swords used to be identified by their DISPLAY NAME:
 #
 #      if name of player's tool contains "Magma Cleaver":
 #
@@ -614,6 +614,8 @@ function tokira_marker(id: text) :: number:
         return 91003
     if {_id} is "brine_cutlass":
         return 91004
+    if {_id} is "bramble_blade":
+        return 91005
     return 0
 
 
@@ -627,6 +629,8 @@ function tokira_marker_id(marker: number) :: text:
         return "venom_fang"
     if {_marker} is 91004:
         return "brine_cutlass"
+    if {_marker} is 91005:
+        return "bramble_blade"
     return ""
 
 
@@ -662,6 +666,8 @@ function tokira_sword_item(id: text) :: itemtype:
         set {_item} to iron sword named "&aVenom Fang"
     else if {_id} is "brine_cutlass":
         set {_item} to iron sword named "&bBrine Cutlass"
+    else if {_id} is "bramble_blade":
+        set {_item} to iron sword named "&2Bramble Blade"
     else:
         return iron sword
     set custom model data of {_item} to tokira_marker({_id})
@@ -724,7 +730,7 @@ function tokira_held_sword_id(p: player) :: text:
 #  {tokira.guard.mute.%uuid of the player%} while the player stands inside
 #  a WorldGuard region.  A muted player gets "" here.
 #
-#  Every ability of the four swords starts with
+#  Every ability of every sword starts with
 #
 #      tokira_sword_id(player) is "<sword id>"
 #
@@ -895,7 +901,7 @@ command /tokira <text> <player>:
         set {_sid} to tokira_held_sword_id({_p})
         send "&6=== TOKIRA STATUS: %{_p}% ===" to sender
         if {_sid} is "":
-            send "&7Sword held: &fnone of the four Tokira swords" to sender
+            send "&7Sword held: &fnone of the Tokira swords" to sender
             send "&7Shift+F ultimate: &cnot available (no sword)" to sender
             stop
         send "&7Sword held: &f%{_sid}%" to sender
@@ -1005,7 +1011,7 @@ command /tokira-window <text>:
 
 
 command /tokira-migrate <player> <text> <number>:
-    usage: /tokira-migrate <player> <magma_cleaver|gale_rapier|venom_fang|brine_cutlass> <slot>
+    usage: /tokira-migrate <player> <magma_cleaver|gale_rapier|venom_fang|brine_cutlass|bramble_blade> <slot>
     executable by: players and console
     trigger:
         if sender is a player:
@@ -1017,7 +1023,7 @@ command /tokira-migrate <player> <text> <number>:
         set {_slot} to arg-3
         if tokira_marker({_id}) is 0:
             send "&cUnknown sword id '%{_id}%'." to sender
-            send "&7Use magma_cleaver, gale_rapier, venom_fang or brine_cutlass." to sender
+            send "&7Use magma_cleaver, gale_rapier, venom_fang, brine_cutlass or bramble_blade." to sender
             stop
         if {tokira.migration.open} is not true:
             send "&cThe migration window is closed." to sender

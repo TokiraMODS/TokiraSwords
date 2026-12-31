@@ -3,17 +3,18 @@
 deploy_tokira.py - deploy the complete Tokira Sword script set and reload it
 as a whole.
 
-The set is six files that have to live on the server TOGETHER:
+The set is seven files that have to live on the server TOGETHER:
 
-    00_tokira_shared.sk        the shared core library (38 helpers)
+    00_tokira_shared.sk        the shared core library (52 helpers)
     01_magma_cleaver (2).sk    Magma Cleaver
     02_gale_rapier (1).sk      Gale Rapier
     03_venom_fang.sk           Venom Fang
     00_tokira_worldguard_guard.sk  WorldGuard guard (blocks the abilities)
     06_brine_cutlass.sk        Brine Cutlass
+    07_bramble_blade.sk        Bramble Blade (its own WorldGuard check)
 
 Why "together" matters: Skript registers a plain `function` in the GLOBAL
-namespace, so all six files share one function registry.  Reloading only a
+namespace, so all seven files share one function registry.  Reloading only a
 part of the set unregisters the functions of the reloaded files and
 INVALIDATES the references the other files hold (Functions#unregisterFunction
 -> FunctionReference#invalidate), which is what produced the original
@@ -71,6 +72,7 @@ TOKIRA_MARKERS = (
     "gale rapier",
     "venom fang",
     "brine cutlass",
+    "bramble blade",
 )
 
 
@@ -272,7 +274,7 @@ def main():
         print("      no RCON credentials given - run this in the server console:")
         print("          /skript reload")
         print("      (a FULL reload - not '/skript reload <file>' - because the")
-        print("       five scripts share one global function registry)")
+        print("       seven scripts share one global function registry)")
     return 0
 
 

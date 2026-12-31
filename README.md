@@ -1,6 +1,6 @@
 # TokiraSwords
 
-Skript ability scripts for the four Tokira swords on a Paper 26.3 server
+Skript ability scripts for the five Tokira swords on a Paper 26.3 server
 (**Skript 2.12+** and **SkBee** - that is all; the models are native block
 displays and the cutscene camera is a native item display, so
 DisplayEntityUtils and PacketEvents are not needed).
@@ -12,6 +12,7 @@ DisplayEntityUtils and PacketEvents are not needed).
 | `02_gale_rapier (1).sk` | Gale Rapier | Common | 29 native block displays | 5 / 13 / 45 / 15 s |
 | `03_venom_fang.sk` | Venom Fang | Common | 29 native block displays | 6 / 14 / 50 / 15 s |
 | `06_brine_cutlass.sk` | Brine Cutlass | Uncommon | 29 native block displays | 6 / 15 / 55 / 15 s |
+| `07_bramble_blade.sk` | Bramble Blade | Uncommon | 29 native block displays | 7 / 16 / 60 / 15 s |
 
 Every sword shows a **real 3D model** while its ability runs: a rig of native
 block displays that is built, posed, moved and removed with native display
@@ -23,6 +24,26 @@ scan. There is no floating sword while a weapon is merely equipped.
 * **Shift + Left-Click** - primary ability
 * **Shift + Right-Click** - secondary ability
 * **Shift + F** - ultimate (5 s contact aura, then a cutscene on hit)
+
+## The Bramble Blade (Uncommon)
+
+`07_bramble_blade.sk` is the fifth sword of the set and the first one that
+carries **its own WorldGuard check**.
+
+| Input | Ability | What happens |
+|---|---|---|
+| Shift + Left-Click | **Thornbind Vines** (7 s) | Thorny vines (`HAPPY_VILLAGER` + dark green `DUST`) shoot out of the blade and root everything they touch for 2 seconds. The blade is raised and driven into the ground (DEU: left palm ground slap). |
+| Shift + Right-Click | **Overgrowth Dome** (16 s) | A temporary dome of leaf blocks and cobwebs sprouts ring by ring around the target and holds it in place. The dome is removed again after 8 seconds and never touches a block that was not air. The blade is raised straight up (DEU: two handed vertical sword raise). |
+| Shift + F | **Strangling Overgrowth** (60 s hit / 15 s whiff) | A 5 second petal-and-vine aura. On contact the camera pans upward while a giant thorny tree erupts out of the ground beneath the victim and blooms into spores. |
+
+* The **root** is not a vanilla effect: it is Slowness 255 plus a per tick
+  reset of the horizontal velocity, so the victim can neither walk away nor
+  be pushed away. It ends by itself.
+* The **dome** is built out of real blocks, but only where the block is
+  air, and every block is remembered, so the dome is temporary and it never
+  destroys a build.
+* The **tree** of the ultimate is made of native block displays, so it is
+  removed with the cutscene even when the cutscene is interrupted.
 
 ## Sword identity (rename proof)
 
@@ -41,11 +62,12 @@ Every authentic sword now carries a **stable marker** in its
 | `91002` | Gale Rapier |
 | `91003` | Venom Fang |
 | `91004` | Brine Cutlass |
+| `91005` | Bramble Blade |
 
 * The marker is invisible, it survives an anvil rename, and a player can
   never set it - so an ordinary sword can never become a Tokira sword.
 * `tokira_sword_id(player)` in `00_tokira_shared.sk` is the **only** place
-  that decides which sword a player holds; all twelve ability gates use it.
+  that decides which sword a player holds; all fifteen ability gates use it.
   It reads the marker and nothing else - not the display name, not the lore,
   not the repair cost.
 * Swords are handed out through `tokira_sword_item("<id>")`, the single
@@ -79,7 +101,7 @@ Every authentic sword now carries a **stable marker** in its
   `{tokira.migration.log}`.
 
   If an item cannot be certified, the sword is simply reissued with
-  `/magmacleaver give <player>` (and its three sisters) - that path writes
+  `/magmacleaver give <player>` (and its four sisters) - that path writes
   the very same marker, so a reissued sword is indistinguishable from a
   migrated one.
 
@@ -87,14 +109,23 @@ Every authentic sword now carries a **stable marker** in its
 
 `00_tokira_worldguard_guard.sk` switches the three abilities off while a
 player stands inside a WorldGuard region. It is a **separate file** - the
-four ability scripts are not touched at all.
+four older ability scripts are not touched at all.
+
+The **Bramble Blade** (`07_bramble_blade.sk`) is the exception: it carries
+its **own** WorldGuard check inside its own script. The local function
+`bramble_in_region()` asks Skript's WorldGuard hook (`regions at location
+of <player>`) and all three abilities refuse to run inside a region. The
+separate guard stays unchanged for the four older swords, and while it
+happens to be loaded it blocks the Bramble Blade as well - the protection
+only ever gets stronger, but the Bramble Blade never depends on it.
 
 There is nothing to set up: every WorldGuard region is a guarded area, and
 **no server config has to be changed**.
 
 ### How it blocks
 
-All twelve abilities start with the same two conditions:
+All twelve abilities of the four older swords start with the same two
+conditions:
 
 ```
 player is sneaking
@@ -186,15 +217,16 @@ used to cut every ability down to a fifth.
 | Gale Rapier | 5 / 8 / 11 hearts (three thrusts) | 10 hearts | 24 hearts |
 | Venom Fang | 12 hearts | 10 hearts | 20 hearts |
 | Brine Cutlass | 8 hearts | 9 hearts | 20 hearts |
+| Bramble Blade | 8 hearts | 9 hearts | 20 hearts |
 
 One heart is two hit points, so the Magma Cleaver's primary hit removes 24 HP
 from an unarmoured target and exactly the same 24 HP from a target in full
 diamond armour.
 
-## The six files are one unit
+## The seven files are one unit
 
 Every plain `function` in Skript is registered in the **global** namespace, so
-all six files share one function registry. Deploy them together and reload
+all seven files share one function registry. Deploy them together and reload
 the **whole** script set (`/skript reload`) - never a single file. See
 [DEPLOYMENT.md](DEPLOYMENT.md) for the full procedure, the live verification
 checklist and the troubleshooting table.

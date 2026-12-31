@@ -47,17 +47,19 @@ SWORD_FILES = [
     "02_gale_rapier (1).sk",
     "03_venom_fang.sk",
     "06_brine_cutlass.sk",
+    "07_bramble_blade.sk",
 ]
 
-# The sword id each of the four scripts owns.
+# The sword id each of the five scripts owns.
 SWORD_ID = {
     "01_magma_cleaver (2).sk": "magma_cleaver",
     "02_gale_rapier (1).sk": "gale_rapier",
     "03_venom_fang.sk": "venom_fang",
     "06_brine_cutlass.sk": "brine_cutlass",
+    "07_bramble_blade.sk": "bramble_blade",
 }
 
-# The four swords and the slot numbers the operator sees.
+# The swords and the slot numbers the operator sees.
 HOTBAR = range(0, 9)
 STORAGE = range(9, 36)
 ARMOUR = range(36, 40)
@@ -204,16 +206,17 @@ def main(argv):
     for m in re.finditer(r'if\s+\{_id\}\s+is\s+"([a-z_]+)":\s*\n\s*return\s+(\d+)',
                          marker_body):
         marker[m.group(1)] = int(m.group(2))
-    check(len(marker) == 4,
-          "the marker table defines exactly four sword ids",
+    check(len(marker) == 5,
+          "the marker table defines exactly five sword ids",
           "found: %r" % (marker,))
 
-    ids = ["magma_cleaver", "gale_rapier", "venom_fang", "brine_cutlass"]
+    ids = ["magma_cleaver", "gale_rapier", "venom_fang", "brine_cutlass",
+           "bramble_blade"]
     check(all(i in marker for i in ids),
-          "all four swords have a marker",
+          "all five swords have a marker",
           "found: %r" % (sorted(marker),))
     check(len(set(marker.values())) == len(marker),
-          "the four markers are distinct",
+          "the five markers are distinct",
           "markers: %r" % (marker,))
 
     reverse = top_level_block(
@@ -233,7 +236,7 @@ def main(argv):
     for m in re.finditer(r'\{_id\}\s+is\s+"([a-z_]+)":\s*\n\s*set\s+\{_item\}\s+to\s+'
                          r'iron sword named\s+"([^"]+)"', issue_body):
         authentic[m.group(1)] = m.group(2)
-    check(len(authentic) == 4,
+    check(len(authentic) == 5,
           "the issuance writes an authentic display name for each sword",
           "found: %r" % (authentic,))
 
@@ -286,6 +289,21 @@ def main(argv):
     for gone in ("tokira_in_region", "tokira_refresh_mute"):
         check(("local function %s(" % gone) in guard,
               "the guard defines the local function %s" % gone)
+
+    # --- the Bramble Blade guards ITSELF ---------------------------------
+    # The four older swords are blocked by the separate guard.  The Bramble
+    # Blade carries its OWN WorldGuard check inside its own script, so it is
+    # protected even when the guard is not deployed at all.
+    bramble = read(os.path.join(root, "07_bramble_blade.sk"))
+    check("regions at location of" in bramble,
+          "the Bramble Blade asks the WorldGuard regions itself")
+    check("bramble_guard(player)" in bramble,
+          "the Bramble Blade calls its own region guard")
+    check(bramble.count("bramble_guard(player)") == 3,
+          "all three Bramble abilities check the region",
+          "found %d" % bramble.count("bramble_guard(player)"))
+    check("local function bramble_in_region(" in bramble,
+          "the Bramble region check is a local function of its own script")
 
     # --- no automatic migration on join / load ----------------------------
     check(not re.search(r"^on (join|load)\s*:", shared, re.M),
@@ -382,6 +400,7 @@ def main(argv):
         "Gale Rapier",
         "Venom Fang",
         "Brine Cutlass",
+        "Bramble Blade",
     ]
     for sid in ids:
         for bad_name in ordinary_names:
@@ -429,10 +448,10 @@ def main(argv):
     check(migrate(forged, 0, "magma_cleaver") != "migrated",
           "criterion 3: a player cannot migrate their own forged sword")
 
-    # --- criterion 4: the four identities are distinct --------------------
+    # --- criterion 4: the five identities are distinct --------------------
     resolved = [sword_id(issued(sid)) for sid in ids]
-    check(len(set(resolved)) == 4,
-          "criterion 4: the four swords resolve to four different ids",
+    check(len(set(resolved)) == 5,
+          "criterion 4: the five swords resolve to five different ids",
           "resolved: %r" % (resolved,))
     check(sorted(resolved) == sorted(ids),
           "criterion 4: every sword resolves to its own id",
@@ -477,7 +496,7 @@ def main(argv):
     print("  * an authentic sword keeps its abilities under ANY display name")
     print("  * an ordinary sword has no ability under ANY display name")
     print("  * the old swords are kept only through the operator migration")
-    print("  * the four swords have four different, unforgeable identities")
+    print("  * the five swords have five different, unforgeable identities")
     print("  * issued and purchased swords use the very same constructor")
     print("  * the abilities, the models and the cleanup are unchanged")
     return 0

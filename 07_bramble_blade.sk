@@ -1,0 +1,853 @@
+# =============================================================================
+#  07 - BRAMBLE BLADE (Uncommon)
+#  Platform : Paper 26.3 | Skript 2.12+ | SkBee | WorldGuard
+#
+#  Requires : 00_tokira_shared.sk  (the shared core library)
+#             Deploy this file TOGETHER with 00_tokira_shared.sk, the
+#             WorldGuard guard and the four other sword files, then reload
+#             the WHOLE script set.  See the header of 00_tokira_shared.sk
+#             for the full set of rules.
+#
+#  THE ABILITIES (custom_swords_abilities_and_cooldowns-v2.txt, sword #7)
+#  ------------------------------------------------------------------
+#    Shift + Left Click   THORNBIND VINES
+#        Thorny vines (HAPPY_VILLAGER and dark green DUST) shoot out of the
+#        blade and root everything they touch for 2 seconds.
+#        [DEU: left palm ground slap]
+#        Cooldown 7 seconds.
+#
+#    Shift + Right Click  OVERGROWTH DOME
+#        A temporary dome of leaf blocks and cobwebs sprouts around the
+#        target and holds it in place.
+#        [DEU: two handed vertical sword raise]
+#        Cooldown 16 seconds.
+#
+#    Shift + F            STRANGLING OVERGROWTH
+#        A 5 second petal and vine aura.  On contact the camera pans
+#        upward while a giant thorny tree erupts beneath the victim and
+#        blooms into spores.
+#        Cooldown 60 seconds on a hit, 15 seconds on a whiff.
+#
+#  THE WORLDGUARD PROTECTION LIVES IN THIS FILE
+#  ------------------------------------------------------------------
+#  The four older swords are blocked by the separate
+#  00_tokira_worldguard_guard.sk.  The Bramble Blade does NOT depend on
+#  that file: the local function bramble_in_region() asks Skript's
+#  WorldGuard hook ("regions at location of <player>") itself and all
+#  three abilities refuse to run inside a region.
+#
+#  The separate guard stays exactly as it is for the four older swords.
+#  While it happens to be loaded it mutes a Bramble holder as well, so
+#  the protection only ever gets stronger - but the Bramble Blade is
+#  already protected without it.  Its own check runs BEFORE the shared
+#  gate and it reads the raw identity (tokira_held_sword_id), so it is
+#  never silenced by the mute flag of the other file.
+#
+#  WorldGuard has to be installed on the server.  Without it the
+#  "regions at location of" expression does not exist, this file cannot be
+#  parsed and none of the three abilities are available.
+#
+#  EVERY HELPER OF THIS FILE IS A LOCAL FUNCTION
+#  ------------------------------------------------------------------
+#  A local function lives in the namespace of its own script, so it can
+#  never collide with a helper of another script - an old copy of this
+#  file that is still on the server cannot break the new one, and the
+#  Bramble Blade cannot break the four older swords.
+# =============================================================================
+
+command /brambleblade <text> <player>:
+    usage: /brambleblade give <player>
+    executable by: players and console
+    trigger:
+        if sender is a player:
+            if sender is not op:
+                send "&cOnly operators can use this command." to sender
+                stop
+        set {_cmd} to arg-1
+        if {_cmd} is not "give":
+            send "&cUsage: /brambleblade give <player>" to sender
+            stop
+        give tokira_sword_item("bramble_blade") to arg-2
+        send "&aGave the &2Bramble Blade &ato %arg-2%." to sender
+
+
+# ---------------- WORLDGUARD PROTECTION (INSIDE THIS FILE) ----------------
+
+# TRUE when the player stands inside a WorldGuard region.
+#
+# This is the hardcoded protection of the Bramble Blade.  It is a LOCAL
+# function, so it belongs to this script alone and can never be shadowed
+# or broken by another file of the set.
+local function bramble_in_region(p: player) :: boolean:
+    set {_found} to false
+    loop regions at location of {_p}:
+        set {_found} to true
+        stop loop
+    return {_found}
+
+
+# The proof that the protection fired, one console line per blocked
+# ability.  It is written into the console and never into the chat.
+local function bramble_blocked(p: player):
+    if {bramble.blocked.%uuid of {_p}%} is set:
+        if now is less than {bramble.blocked.%uuid of {_p}%} + 10 seconds:
+            stop
+    set {bramble.blocked.%uuid of {_p}%} to now
+    send "&7[Tokira] blocked a Bramble Blade ability of %{_p}% at %location of {_p}%" to console
+
+
+# The one place where the region is asked for.  Every ability of this
+# sword calls it before it does anything else.
+#
+# It uses tokira_held_sword_id() - the RAW identity that ignores the
+# separate guard - so the check of this file really fires even while
+# 00_tokira_worldguard_guard.sk is loaded and mutes the player.  The
+# Bramble Blade is therefore protected by its OWN check and never by the
+# mute flag of the other file.
+local function bramble_guard(p: player) :: boolean:
+    if tokira_held_sword_id({_p}) is not "bramble_blade":
+        return false
+    if bramble_in_region({_p}) is false:
+        return false
+    send action bar "&cThe sword abilities are off in this WorldGuard region." to {_p}
+    bramble_blocked({_p})
+    return true
+
+
+# ---------------- VFX ----------------
+
+# The petals of the ultimate aura.
+local function bramble_petal(l: location, n: number, s: number):
+    make {_n} of dust using dustOption(rgb(255, 170, 200), 1.4) at {_l} with offset vector({_s}, {_s}, {_s})
+    make {_n} of dust using dustOption(rgb(255, 225, 120), 1.1) at {_l} with offset vector({_s}, {_s}, {_s})
+
+
+# The dark green dust of the vines.
+local function bramble_leaf(l: location, n: number, s: number):
+    make {_n} of dust using dustOption(rgb(18, 62, 18), 1.9) at {_l} with offset vector({_s}, {_s}, {_s})
+    make {_n} of dust using dustOption(rgb(70, 150, 45), 1.3) at {_l} with offset vector({_s}, {_s}, {_s})
+
+
+# The thorn itself: the happy villager particle and the green dust.
+local function bramble_thorn(l: location, n: number, s: number):
+    make {_n} of happy_villager at {_l} with offset vector({_s}, {_s}, {_s}) with extra 0.05
+    make {_n} of dust using dustOption(rgb(18, 62, 18), 2.0) at {_l} with offset vector({_s}, {_s}, {_s})
+
+
+# The spores of the blooming tree.
+local function bramble_spore(l: location, n: number, s: number):
+    make {_n} of warped_spore at {_l} with offset vector({_s}, {_s}, {_s})
+    make {_n} of dust using dustOption(rgb(120, 200, 90), 1.5) at {_l} with offset vector({_s}, {_s}, {_s})
+
+
+# The burst that marks the moment a vine reaches its victim.
+local function bramble_burst(c: location):
+    make 10 of happy_villager at {_c} with offset vector(0.55, 0.55, 0.55) with extra 0.05
+    make 8 of dust using dustOption(rgb(18, 62, 18), 2.0) at {_c} with offset vector(0.6, 0.6, 0.6)
+    make 4 of warped_spore at {_c} with offset vector(0.4, 0.4, 0.4)
+
+
+# A point between two locations.
+local function bramble_lerp(a: location, b: location, t: number) :: location:
+    set {_x} to (x-coordinate of {_a}) + (((x-coordinate of {_b}) - (x-coordinate of {_a})) * {_t})
+    set {_y} to (y-coordinate of {_a}) + (((y-coordinate of {_b}) - (y-coordinate of {_a})) * {_t})
+    set {_z} to (z-coordinate of {_a}) + (((z-coordinate of {_b}) - (z-coordinate of {_a})) * {_t})
+    return location({_x}, {_y}, {_z}, world of {_a})
+
+
+# One step of a flying vine: the thorn head and the tail behind it.
+local function bramble_vine(a: location, b: location, t: number, n: number):
+    set {_p} to bramble_lerp({_a}, {_b}, {_t})
+    set {_q} to bramble_lerp({_a}, {_b}, {_t} - 0.08)
+    bramble_thorn({_p}, {_n}, 0.12)
+    bramble_leaf({_q}, {_n}, 0.14)
+
+
+# ---------------- ROOTING ----------------
+#
+#  "Rooting" is not a vanilla effect, so the root is built from two parts:
+#    * Slowness 255 for the whole duration - that is the vanilla way to
+#      stop an entity from walking, and
+#    * a per tick reset of the horizontal velocity, so that the victim
+#      cannot be pushed away either.
+#
+#  The victim is remembered in {bramble.rooted::*} together with the moment
+#  it is released, so the root ends by itself and a dead victim is dropped.
+local function bramble_root(v: entity, seconds: number):
+    apply slowness 255 to {_v} for {_seconds} seconds
+    set velocity of {_v} to vector(0, 0, 0)
+    add {_v} to {bramble.rooted::*}
+    set {_key} to "%uuid of {_v}%"
+    set {bramble.rooted.until.%{_key}%} to now + {_seconds} seconds
+
+
+# The root is enforced here, once per tick.  The list is copied first, so
+# the loop never walks over a list that it changes itself.
+every 1 tick:
+    if {bramble.rooted::*} is set:
+        set {_keep::*} to {bramble.rooted::*}
+        delete {bramble.rooted::*}
+        loop {_keep::*}:
+            set {_v} to loop-value
+            if {_v} is valid:
+                set {_key} to "%uuid of {_v}%"
+                if {bramble.rooted.until.%{_key}%} is set:
+                    if now is less than {bramble.rooted.until.%{_key}%}:
+                        set {_vel} to velocity of {_v}
+                        set velocity of {_v} to vector(0, y of {_vel}, 0)
+                        add {_v} to {bramble.rooted::*}
+                    else:
+                        delete {bramble.rooted.until.%{_key}%}
+
+
+# ---------------- THE OVERGROWTH DOME (temporary blocks) ----------------
+#
+#  The dome is built out of REAL blocks, but only in places that are
+#  air, and every block is remembered so that it can be taken away again.
+#  The dome is therefore temporary and it never destroys a build.
+local function bramble_dome_ring(c: location, r: number, t: text):
+    set {_inner} to ({_r} - 1) * ({_r} - 1)
+    set {_outer} to {_r} * {_r}
+    set {_x} to 0 - {_r}
+    loop while {_x} <= {_r}:
+        set {_y} to 0 - 1
+        loop while {_y} <= {_r}:
+            set {_z} to 0 - {_r}
+            loop while {_z} <= {_r}:
+                set {_d2} to ({_x} * {_x}) + ({_y} * {_y}) + ({_z} * {_z})
+                if {_d2} <= {_outer}:
+                    if {_d2} >= {_inner}:
+                        set {_p} to {_c} ~ vector({_x}, {_y}, {_z})
+                        if block at {_p} is air:
+                            if mod({_x} + {_y} + {_z}, 4) is 0:
+                                set block at {_p} to cobweb
+                            else:
+                                set block at {_p} to oak_leaves
+                            add {_p} to {bramble.dome.%{_t}%::*}
+                add 1 to {_z}
+            add 1 to {_y}
+        add 1 to {_x}
+
+
+# Takes the dome away again and forgets it.
+local function bramble_dome_clear(t: text):
+    loop {bramble.dome.%{_t}%::*}:
+        if block at loop-value is oak_leaves:
+            set block at loop-value to air
+        else if block at loop-value is cobweb:
+            set block at loop-value to air
+    delete {bramble.dome.%{_t}%::*}
+    delete {bramble.dome.expire.%{_t}%}
+    remove {_t} from {bramble.domes::*}
+
+
+# The dome grows ring by ring, so it sprouts out of the ground.
+local function bramble_dome(c: location, t: text):
+    add {_t} to {bramble.domes::*}
+    set {bramble.dome.expire.%{_t}%} to now + 8 seconds
+    set {_r} to 1
+    loop 3 times:
+        bramble_dome_ring({_c}, {_r}, {_t})
+        loop 8 times:
+            set {_a} to (random number between 0 and 360)
+            set {_rr} to {_r} + (random number between -20 and 20) / 100
+            set {_pt} to {_c} ~ vector(cos({_a}) * {_rr}, random number between -1 and {_r}, sin({_a}) * {_rr})
+            bramble_leaf({_pt}, 3, 0.4)
+            if mod(random number between 1 and 3, 3) is 0:
+                bramble_thorn({_pt}, 1, 0.2)
+        wait 2 ticks
+
+
+# The domes expire on their own.  The list is copied first, so the loop
+# never walks over a list that it changes itself.
+every 1 second:
+    if {bramble.domes::*} is set:
+        set {_list::*} to {bramble.domes::*}
+        loop {_list::*}:
+            set {_pid} to loop-value
+            if {bramble.dome.expire.%{_pid}%} is set:
+                if now is less than {bramble.dome.expire.%{_pid}%}:
+                    continue
+                bramble_dome_clear({_pid})
+
+
+# ---------------- THE NEAREST ENEMY IN FRONT OF THE PLAYER ----------------
+
+# The closest living entity in front of the player.  The entity scan runs
+# ONCE, outside of every animation loop.
+local function bramble_nearest(p: player, o: location, f: vector, r: number) :: entity:
+    set {_best} to null
+    set {_bd} to 999
+    set {_cands::*} to all living entities in radius {_r} around {_o}
+    loop {_cands::*}:
+        set {_e} to loop-value
+        if {_e} is valid:
+            if magma_valid({_p}, {_e}) is true:
+                if magma_cone({_o}, {_f}, {_e}) is true:
+                    set {_d} to distance between {_o} and location of {_e}
+                    if {_d} < {_bd}:
+                        set {_bd} to {_d}
+                        set {_best} to {_e}
+    return {_best}
+
+
+# ---------------- ABILITY 3D MODEL (29 part native voxel rig) ----------------
+#
+#  The Bramble Blade is a living sword of dark oak and thorns:
+#    * a dark oak grip with moss wraps and a log pommel
+#    * a leafy guard with four cobweb thorns
+#    * a green blade with lime edges and a dark oak spine
+#    * five more thorns along the cutting edge
+#    * a glowing sea lantern point
+#
+#  RIG SPACE: the root is the pivot (the grip), the blade points along the
+#  rig's own local +Z axis, the blade is thin in X and tall in Y - exactly
+#  like the Magma Cleaver, so the edges sit on the sides of the blade.
+local function bramble_build_rig(root: location, yaw: number, pitch: number, sc: number) :: entities:
+    # 1. Grip and pommel
+    set {_m::1} to mc_block_part({_root}, {_yaw}, {_pitch}, dark_oak_log, 0, 0, -1.26, 0.26, 0.26, 0.26, {_sc})
+    set {_m::2} to mc_block_part({_root}, {_yaw}, {_pitch}, stripped_oak_log, 0, 0, -1.10, 0.18, 0.18, 0.12, {_sc})
+    set {_m::3} to mc_block_part({_root}, {_yaw}, {_pitch}, dark_oak_log, 0, 0, -0.74, 0.20, 0.20, 0.62, {_sc})
+    set {_m::4} to mc_block_part({_root}, {_yaw}, {_pitch}, moss_block, 0, 0, -0.94, 0.23, 0.23, 0.09, {_sc})
+    set {_m::5} to mc_block_part({_root}, {_yaw}, {_pitch}, moss_block, 0, 0, -0.54, 0.23, 0.23, 0.09, {_sc})
+    set {_m::6} to mc_block_part({_root}, {_yaw}, {_pitch}, dark_oak_log, 0, 0, -0.40, 0.24, 0.24, 0.16, {_sc})
+
+    # 2. The thorny guard
+    set {_m::7} to mc_block_part({_root}, {_yaw}, {_pitch}, oak_leaves, 0, 0, -0.22, 0.26, 0.30, 0.22, {_sc})
+    set {_m::8} to mc_block_part({_root}, {_yaw}, {_pitch}, cobweb, 0, 0.22, -0.18, 0.16, 0.26, 0.16, {_sc})
+    set {_m::9} to mc_block_part({_root}, {_yaw}, {_pitch}, cobweb, 0, -0.22, -0.18, 0.16, 0.26, 0.16, {_sc})
+    set {_m::10} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0, 0.38, -0.12, 0.12, 0.16, 0.14, {_sc})
+    set {_m::11} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0, -0.38, -0.12, 0.12, 0.16, 0.14, {_sc})
+    set {_m::12} to mc_block_part({_root}, {_yaw}, {_pitch}, oak_leaves, -0.32, 0, -0.16, 0.22, 0.14, 0.16, {_sc})
+
+    # 3. The green blade
+    set {_m::13} to mc_block_part({_root}, {_yaw}, {_pitch}, green_concrete, 0, 0, 0.18, 0.20, 0.36, 0.40, {_sc})
+    set {_m::14} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, -0.095, 0, 0.18, 0.05, 0.34, 0.36, {_sc})
+    set {_m::15} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0.095, 0, 0.18, 0.05, 0.34, 0.36, {_sc})
+    set {_m::16} to mc_block_part({_root}, {_yaw}, {_pitch}, dark_oak_log, 0, 0, 0.60, 0.16, 0.30, 0.50, {_sc})
+    set {_m::17} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, -0.085, 0, 0.60, 0.05, 0.28, 0.46, {_sc})
+    set {_m::18} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0.085, 0, 0.60, 0.05, 0.28, 0.46, {_sc})
+    set {_m::19} to mc_block_part({_root}, {_yaw}, {_pitch}, green_concrete, 0, 0, 1.02, 0.16, 0.26, 0.36, {_sc})
+    set {_m::20} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, -0.075, 0, 1.02, 0.05, 0.24, 0.32, {_sc})
+    set {_m::21} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0.075, 0, 1.02, 0.05, 0.24, 0.32, {_sc})
+    set {_m::22} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0, 0, 1.34, 0.12, 0.18, 0.28, {_sc})
+
+    # 4. The thorns along the cutting edge
+    set {_m::23} to mc_block_part({_root}, {_yaw}, {_pitch}, cobweb, -0.16, 0.10, 0.42, 0.10, 0.10, 0.22, {_sc})
+    set {_m::24} to mc_block_part({_root}, {_yaw}, {_pitch}, cobweb, 0.16, -0.10, 0.42, 0.10, 0.10, 0.22, {_sc})
+    set {_m::25} to mc_block_part({_root}, {_yaw}, {_pitch}, cobweb, -0.14, 0.12, 0.86, 0.09, 0.09, 0.20, {_sc})
+    set {_m::26} to mc_block_part({_root}, {_yaw}, {_pitch}, cobweb, 0.14, -0.12, 0.86, 0.09, 0.09, 0.20, {_sc})
+    set {_m::27} to mc_block_part({_root}, {_yaw}, {_pitch}, cobweb, 0, 0.14, 1.14, 0.09, 0.09, 0.20, {_sc})
+
+    # 5. The glowing point
+    set {_m::28} to mc_block_part({_root}, {_yaw}, {_pitch}, sea_lantern, 0, 0, 1.52, 0.09, 0.12, 0.18, {_sc})
+    set {_m::29} to mc_block_part({_root}, {_yaw}, {_pitch}, lime_concrete, 0, 0, 1.66, 0.06, 0.09, 0.14, {_sc})
+
+    return {_m::*}
+
+
+# ---------------- PRIMARY: THORNBIND VINES (SHIFT + LEFT CLICK) ----------------
+
+on left click:
+    player is sneaking
+    # The WorldGuard protection of THIS file.  It is checked BEFORE the
+    # shared gate on purpose: the Bramble Blade is protected by its own
+    # check, even when the separate guard file is loaded as well.
+    if bramble_guard(player) is true:
+        cancel event
+        stop
+    tokira_sword_id(player) is "bramble_blade"
+    cancel event
+    if {in.cutscene.%uuid of player%} is true:
+        stop
+    if {cd.pri.%uuid of player%.bramble_blade} is set:
+        if now is less than {cd.pri.%uuid of player%.bramble_blade}:
+            set {_rem} to difference between now and {cd.pri.%uuid of player%.bramble_blade}
+            send action bar "&cPrimary on cooldown: &e%{_rem}%" to player
+            stop
+    set {cd.pri.%uuid of player%.bramble_blade} to now + 7 seconds
+
+    set {_o} to location of player
+    set {_f} to magma_forward({_o})
+
+    # The DEU of this ability is a LEFT PALM GROUND SLAP: the blade is
+    # raised over the shoulder and then driven into the ground.
+    set {_root} to {_o} ~ vector(0, 1.6, 0) ~ ({_f} * 1.0)
+    set {_rig::*} to bramble_build_rig({_root}, yaw of {_o}, -120, 1.0)
+    mc_rig_set(player, {_rig::*})
+    wait 1 tick
+
+    play sound "entity.witch.throw" with volume 1.4 with pitch 1.1 at {_o}
+    play sound "entity.spider.hiss" with volume 1.3 with pitch 0.8 at {_o}
+    play sound "block.brewing_stand.brew" with volume 1.0 with pitch 0.6 at {_o}
+
+    # ONE entity scan for the whole ability - never inside the animation
+    # loop, so the loop never pays for a scan.
+    delete {_done_bv::*}
+    set {_targets::*} to all living entities in radius 14 around {_o}
+
+    set {_end} to {_o} ~ vector((x of {_f}) * 8, 0.7, (z of {_f}) * 8)
+    set {_near} to bramble_nearest(player, {_o}, {_f}, 14)
+    if {_near} is set:
+        set {_end} to location of {_near} ~ vector(0, 0.9, 0)
+
+    # The wind up: the blade is drawn back over the shoulder.
+    set {_t} to 0
+    loop 4 times:
+        add 1 to {_t}
+        if player is not online:
+            stop loop
+        set {_o} to location of player
+        set {_f} to magma_forward({_o})
+        set {_ang} to -120 - ({_t} * 5)
+        set {_root} to {_o} ~ vector(0, 1.6 + ({_t} * 0.05), 0) ~ ({_f} * 1.0)
+        mc_rig_move({_rig::*}, {_root}, yaw of {_o}, {_ang})
+        wait 1 tick
+
+    # The slam: the blade goes down into the ground while the vines fly
+    # towards the victim.
+    set {_hand} to {_o} ~ vector(0, 1.25, 0) ~ ({_f} * 0.8)
+    # The swing is kicked ONCE - magma_kick adds to the pitch of the player,
+    # so it must never run inside the animation loop.
+    magma_kick(player, 4)
+    set {_t} to 0
+    loop 12 times:
+        add 1 to {_t}
+        if player is not online:
+            stop loop
+        set {_o} to location of player
+        set {_f} to magma_forward({_o})
+        set {_ang} to -140 + ({_t} * 17.5)
+        set {_drop} to 1.8 - ({_t} * 0.13)
+        set {_root} to {_o} ~ vector(0, {_drop}, 0) ~ ({_f} * 1.2)
+        mc_rig_move({_rig::*}, {_root}, yaw of {_o}, {_ang})
+
+        set {_fr} to {_t} / 12
+        bramble_vine({_hand}, {_end}, {_fr}, 2)
+        set {_hp} to bramble_lerp({_hand}, {_end}, {_fr})
+
+        loop {_targets::*}:
+            set {_e} to loop-value
+            if {_e} is valid:
+                if distance between location of {_e} and {_hp} <= 1.8:
+                    if {_done_bv::%uuid of {_e}%} is not set:
+                        set {_done_bv::%uuid of {_e}%} to true
+                        if magma_valid(player, {_e}) is true:
+                            magma_hurt({_e}, 8, player)
+                            bramble_root({_e}, 2)
+                            bramble_burst(location of {_e})
+                            play sound "entity.spider.hiss" with volume 1.6 with pitch 0.7 at location of {_e}
+                            play sound "entity.player.attack.crit" with volume 1.4 with pitch 1.0 at location of {_e}
+        wait 1 tick
+
+    # The vines hit the ground.
+    bramble_burst({_end})
+    play sound "item.mace.smash_ground" with volume 1.8 with pitch 1.1 at {_end}
+    play sound "entity.spider.hiss" with volume 1.5 with pitch 0.6 at {_end}
+    make 1 of sweep_attack at {_end} with offset vector(0.6, 0.3, 0.6)
+
+    mc_rig_clear(player)
+
+
+# ---------------- SECONDARY: OVERGROWTH DOME (SHIFT + RIGHT CLICK) ----------------
+
+on right click:
+    player is sneaking
+    # The WorldGuard protection of THIS file - it is checked BEFORE the
+    # shared gate on purpose.
+    if bramble_guard(player) is true:
+        cancel event
+        stop
+    tokira_sword_id(player) is "bramble_blade"
+    cancel event
+    if {in.cutscene.%uuid of player%} is true:
+        stop
+    if {cd.sec.%uuid of player%.bramble_blade} is set:
+        if now is less than {cd.sec.%uuid of player%.bramble_blade}:
+            set {_rem} to difference between now and {cd.sec.%uuid of player%.bramble_blade}
+            send action bar "&cSecondary on cooldown: &e%{_rem}%" to player
+            stop
+    set {cd.sec.%uuid of player%.bramble_blade} to now + 16 seconds
+
+    set {_o} to location of player
+    set {_f} to magma_forward({_o})
+
+    # The DEU of this ability is a TWO HANDED VERTICAL SWORD RAISE: the
+    # blade is lifted straight up and the ground answers.
+    set {_root} to {_o} ~ vector(0, 1.2, 0) ~ ({_f} * 0.9)
+    set {_rig::*} to bramble_build_rig({_root}, yaw of {_o}, -60, 1.0)
+    mc_rig_set(player, {_rig::*})
+    wait 1 tick
+
+    play sound "entity.evoker.prepare_attack" with volume 1.6 with pitch 0.9 at {_o}
+    play sound "entity.spider.ambient" with volume 1.2 with pitch 0.7 at {_o}
+    play sound "block.brewing_stand.brew" with volume 1.1 with pitch 0.5 at {_o}
+
+    set {_t} to 0
+    # The raise is kicked ONCE - magma_kick adds to the pitch of the player,
+    # so it must never run inside the animation loop.
+    magma_kick(player, -3)
+    loop 8 times:
+        add 1 to {_t}
+        if player is not online:
+            stop loop
+        set {_o} to location of player
+        set {_f} to magma_forward({_o})
+        set {_ang} to -60 - ({_t} * 3.75)
+        set {_root} to {_o} ~ vector(0, 1.2 + ({_t} * 0.13), 0) ~ ({_f} * 0.9)
+        mc_rig_move({_rig::*}, {_root}, yaw of {_o}, {_ang})
+        bramble_leaf({_o} ~ vector(0, 1.4, 0), 3, 0.5)
+        if mod({_t}, 3) is 0:
+            play sound "block.brewing_stand.brew" with volume 0.8 with pitch 0.6 + ({_t} * 0.03) at {_o}
+        wait 1 tick
+
+    # The dome sprouts around the target.
+    delete {_done_bd::*}
+    set {_targets::*} to all living entities in radius 14 around {_o}
+    set {_near} to bramble_nearest(player, {_o}, {_f}, 12)
+    set {_did} to "%uuid of player%-%random integer between 1 and 1000000000%"
+
+    if {_near} is set:
+        set {_tc} to location of {_near} ~ vector(0, -1, 0)
+        bramble_dome({_tc}, {_did})
+        play sound "entity.spider.ambient" with volume 2.0 with pitch 0.6 at {_tc}
+        play sound "entity.slime.squish" with volume 1.6 with pitch 0.8 at {_tc}
+    else:
+        set {_tc} to {_o} ~ vector((x of {_f}) * 5, -1, (z of {_f}) * 5)
+        bramble_dome({_tc}, {_did})
+        play sound "entity.spider.ambient" with volume 1.6 with pitch 0.6 at {_tc}
+
+    # Everything that is caught in the dome is hurt and held in place.
+    loop {_targets::*}:
+        set {_e} to loop-value
+        if {_e} is valid:
+            if magma_valid(player, {_e}) is true:
+                if distance between location of {_e} and {_tc} <= 3.6:
+                    if {_done_bd::%uuid of {_e}%} is not set:
+                        set {_done_bd::%uuid of {_e}%} to true
+                        magma_hurt({_e}, 9, player)
+                        apply slowness 2 to {_e} for 6 seconds
+                        bramble_root({_e}, 1)
+                        bramble_burst(location of {_e})
+                        play sound "entity.spider.hiss" with volume 1.5 with pitch 0.8 at location of {_e}
+
+    # The dome dissolves again.
+    loop 4 times:
+        bramble_leaf({_tc}, 6, 0.8)
+        bramble_thorn({_tc}, 2, 0.5)
+        wait 3 ticks
+
+    mc_rig_clear(player)
+
+
+# ---------------- ULTIMATE: STRANGLING OVERGROWTH  [ SHIFT + F ] ----------------
+#
+#  THE SHIFT+F INPUT
+#  -----------------------------------------------------------------------
+#  In vanilla Minecraft "F" is the SWAP-OFFHAND key and the server reports
+#  that key press as PlayerSwapHandItemsEvent, which Skript exposes as
+#  "on swap hand items".  "player is sneaking" means the Shift key is held.
+#  Together they are the true, universal Shift+F input - the same for every
+#  sword in this set.
+#  "cancel event" stops the offhand from really being swapped, so Shift+F
+#  never rearranges the hotbar.
+#  The guards (cutscene / running aura / 30s global lock / ultimate
+#  cooldown) are shared with the other swords through tokira_ult_gate() in
+#  00_tokira_shared.sk, so every sword behaves identically.
+on swap hand items:
+    player is sneaking
+    # The WorldGuard protection of THIS file - it is checked BEFORE the
+    # shared gate on purpose.
+    if bramble_guard(player) is true:
+        cancel event
+        stop
+    tokira_sword_id(player) is "bramble_blade"
+    cancel event
+    # Shared gate - identical guards for every sword.
+    if tokira_ult_gate(player, "bramble_blade") is false:
+        stop
+
+    set {ult.aura.active.%uuid of player%} to true
+    set {_hit} to false
+    send action bar "&2Strangling Overgrowth armed!" to player
+
+    play sound "entity.evoker.prepare_attack" with volume 2.0 with pitch 0.7 at location of player
+    play sound "entity.spider.hiss" with volume 1.8 with pitch 0.6 at location of player
+    play sound "entity.witch.ambient" with volume 1.4 with pitch 0.8 at location of player
+    play sound "block.brewing_stand.brew" with volume 1.5 with pitch 0.5 at location of player
+    play sound "entity.breeze.wind_burst" with volume 1.6 with pitch 0.8 at location of player
+
+    # ===== 5-second petal and vine aura =====
+    loop 20 times:
+        set {_tick} to loop-number
+        if {ult.aura.active.%uuid of player%} is not true:
+            stop
+        if player is not online:
+            stop
+        if {in.cutscene.%uuid of player%} is true:
+            set {ult.aura.active.%uuid of player%} to false
+            stop
+
+        # The aura: petals and vines around the player.
+        set {_k} to 0
+        loop 12 times:
+            add 1 to {_k}
+            set {_a} to ({_k} * 30) + ({_tick} * 14)
+            set {_pt} to location of player ~ vector(cos({_a}) * 3.2, 0.3 + (mod({_k}, 4) * 0.6), sin({_a}) * 3.2)
+            bramble_petal({_pt}, 2, 0.1)
+            bramble_leaf({_pt}, 2, 0.1)
+            if mod({_k}, 3) is 0:
+                bramble_thorn({_pt}, 1, 0.1)
+            if mod({_k}, 4) is 0:
+                bramble_spore({_pt}, 1, 0.1)
+
+        # The ambient sound of the aura (a rising pitch = rising tension).
+        set {_pitch} to 1.0 + ({_tick} * 0.03)
+        if random number between 1 and 2 is 1:
+            play sound "entity.spider.ambient" with volume 0.35 with pitch {_pitch} at location of player
+        if random number between 1 and 4 is 1:
+            play sound "block.brewing_stand.brew" with volume 0.3 with pitch {_pitch} at location of player
+
+        # Contact detection.
+        set {_near::*} to all players in radius 3.5 around player
+        loop {_near::*}:
+            set {_e} to loop-value
+            if {_e} is valid:
+                if magma_valid(player, {_e}) is true:
+                    set {_hit} to true
+                    set {_target} to {_e}
+                    stop loop
+        if {_hit} is true:
+            stop loop
+        wait 5 ticks
+
+    set {ult.aura.active.%uuid of player%} to false
+
+    if {_hit} is true:
+        set {cd.ult.%uuid of player%.bramble_blade} to now + 60 seconds
+        set {ult.global.lock.%uuid of player%} to now + 30 seconds
+        bramble_ult(player, {_target})
+    else:
+        set {cd.ult.%uuid of player%.bramble_blade} to now + 15 seconds
+        send action bar "&7Ultimate aura faded. Whiff cooldown applied." to player
+        play sound "entity.spider.death" with volume 1.2 with pitch 0.9 at location of player
+        play sound "block.brewing_stand.brew" with volume 1.0 with pitch 0.5 at location of player
+
+
+# ---------------- THE GIANT THORNY TREE ----------------
+
+# One segment of the trunk.  The segment is spawned while the tree grows,
+# so the tree really erupts out of the ground.
+local function bramble_trunk(root: location, i: number) :: entity:
+    if mod({_i}, 3) is 0:
+        return mc_block_part({_root}, 0, 0, spruce_log, 0, ({_i} + 0.5), 0, 0.95, 1.0, 0.95, 1.0)
+    return mc_block_part({_root}, 0, 0, dark_oak_log, 0, ({_i} + 0.5), 0, 0.95, 1.0, 0.95, 1.0)
+
+
+# One thorn that grows out of the trunk.
+local function bramble_thorn_block(root: location, dy: number, side: number) :: entity:
+    return mc_block_part({_root}, 0, 0, cobweb, ({_side} * 0.7), {_dy}, 0, 0.85, 0.85, 0.85, 1.0)
+
+
+# One leaf of the canopy.
+local function bramble_leaf_block(root: location, dx: number, dy: number, dz: number) :: entity:
+    return mc_block_part({_root}, 0, 0, oak_leaves, {_dx}, {_dy}, {_dz}, 0.95, 0.95, 0.95, 1.0)
+
+
+# ---------------- ULTIMATE CUTSCENE ----------------
+
+local function bramble_ult(p: player, v: player):
+    set {_id} to "%random integer between 1 and 1000000000%"
+    set {_c} to location of {_v}
+    set {_dir} to vector from location of {_p} to {_c}
+    set {_len} to sqrt(((x of {_dir}) ^ 2) + ((z of {_dir}) ^ 2))
+    if {_len} > 0.1:
+        set {_f} to vector((x of {_dir}) / {_len}, 0, (z of {_dir}) / {_len})
+    else:
+        set {_f} to magma_forward(location of {_p})
+
+    set {_front} to magma_rel({_c}, {_f}, -2.2, 0, 0)
+    set {_mid} to {_c} ~ vector(0, 1.2, 0)
+    set {_camloc} to magma_rel({_c}, {_f}, -4.2, 0, 1.4)
+
+    magma_save({_p}, {_id})
+    magma_save({_v}, {_id})
+
+    set {_cam} to magma_display({_camloc}, {_mid})
+    set {_ap::*} to magma_puppet({_front}, {_c}, {_p}, minecraft:oak_leaves)
+    set {_vp::*} to magma_puppet({_c}, {_front}, {_v}, minecraft:dark_oak_leaves)
+
+    set {_props::*} to {_cam}
+    add {_ap::*} to {_props::*}
+    add {_vp::*} to {_props::*}
+    # Registered so that an interrupted cutscene (quit / death) still removes
+    # the camera, the puppets and the tree.
+    mc_props_set({_id}, {_props::*})
+
+    set gamemode of {_p} to spectator
+    set gamemode of {_v} to spectator
+    force teleport {_p} to {_camloc}
+    force teleport {_v} to {_camloc}
+    wait 5 ticks
+
+    if magma_ok({_p}, {_v}, {_id}) is false:
+        magma_end({_p}, {_v}, {_id}, {_props::*})
+        stop
+
+    # ===== CUT 1: THE GROUND OPENS =====
+    magma_flash({_p}, {_v})
+    magma_cam({_cam}, magma_rel({_c}, {_f}, -3.4, 0, 0.9), {_c} ~ vector(0, 0.6, 0), 0 ticks, {_p}, {_v})
+    play sound "entity.evoker.prepare_attack" with volume 2.6 with pitch 0.6 at {_c}
+    play sound "entity.spider.hiss" with volume 2.2 with pitch 0.6 at {_c}
+    play sound "block.brewing_stand.brew" with volume 1.8 with pitch 0.5 at {_c}
+    play sound "entity.witch.throw" with volume 1.6 with pitch 0.8 at {_c}
+
+    # The first segments of the trunk punch out of the ground.
+    set {_i} to 0
+    loop 3 times:
+        add 1 to {_i}
+        set {_seg} to bramble_trunk({_c}, {_i})
+        add {_seg} to {_props::*}
+        bramble_burst({_c} ~ vector(0, {_i} - 0.5, 0))
+        play sound "entity.spider.hiss" with volume 1.6 with pitch 0.7 at {_c}
+        wait 3 ticks
+    mc_props_set({_id}, {_props::*})
+
+    if magma_ok({_p}, {_v}, {_id}) is false:
+        magma_end({_p}, {_v}, {_id}, {_props::*})
+        stop
+
+    # ===== CUT 2: THE CAMERA PANS UPWARD ALONG THE TRUNK =====
+    magma_flash({_p}, {_v})
+    set {_h} to 3
+    loop 10 times:
+        add 1 to {_h}
+        set {_seg} to bramble_trunk({_c}, {_h})
+        add {_seg} to {_props::*}
+        if mod({_h}, 2) is 0:
+            if mod({_h}, 4) is 0:
+                set {_side} to 1
+            else:
+                set {_side} to -1
+            set {_thorn} to bramble_thorn_block({_c}, {_h} + 0.5, {_side})
+            add {_thorn} to {_props::*}
+        set {_campos} to magma_rel({_c}, {_f}, -4.2 - ({_h} * 0.10), 0, {_h} + 0.4)
+        set {_lookat} to {_c} ~ vector(0, {_h} + 2.0, 0)
+        magma_cam({_cam}, {_campos}, {_lookat}, 2 ticks, {_p}, {_v})
+        bramble_thorn({_c} ~ vector(0, {_h}, 0), 3, 0.35)
+        bramble_leaf({_c} ~ vector(0, {_h}, 0), 3, 0.35)
+        if mod({_h}, 3) is 0:
+            play sound "block.brewing_stand.brew" with volume 1.4 with pitch 0.6 + ({_h} * 0.02) at {_c}
+        if mod({_h}, 4) is 0:
+            play sound "entity.spider.ambient" with volume 1.2 with pitch 0.8 at {_c}
+        wait 2 ticks
+    mc_props_set({_id}, {_props::*})
+
+    if magma_ok({_p}, {_v}, {_id}) is false:
+        magma_end({_p}, {_v}, {_id}, {_props::*})
+        stop
+
+    # ===== CUT 3: THE BLOOM =====
+    magma_flash({_p}, {_v})
+    set {_top} to 14
+    set {_k} to 0
+    loop 9 times:
+        add 1 to {_k}
+        set {_a} to ({_k} * 40)
+        set {_cp} to {_c} ~ vector(cos({_a}) * 2.2, {_top} + (sin({_a} * 2) * 0.8), sin({_a}) * 2.2)
+        set {_leaf} to bramble_leaf_block({_c}, cos({_a}) * 2.2, {_top} + (sin({_a} * 2) * 0.8), sin({_a}) * 2.2)
+        add {_leaf} to {_props::*}
+        bramble_spore({_cp}, 5, 0.5)
+        bramble_petal({_cp}, 4, 0.4)
+        wait 2 ticks
+    mc_props_set({_id}, {_props::*})
+
+    set {_wide} to magma_rel({_c}, {_f}, -6.5, 0, {_top} + 1.5)
+    magma_cam({_cam}, {_wide}, {_c} ~ vector(0, {_top}, 0), 0 ticks, {_p}, {_v})
+    wait 3 ticks
+
+    play sound "entity.evoker.celebrate" with volume 2.4 with pitch 0.8 at {_c}
+    play sound "entity.witch.celebrate" with volume 2.0 with pitch 0.9 at {_c}
+    play sound "entity.ravager.roar" with volume 1.8 with pitch 0.9 at {_c}
+    play sound "entity.spider.hiss" with volume 1.8 with pitch 0.5 at {_c}
+
+    # The spores flood out of the canopy.
+    set {_t} to 0
+    loop 6 times:
+        add 1 to {_t}
+        bramble_spore({_c} ~ vector(0, {_top}, 0), 12, 1.6)
+        bramble_petal({_c} ~ vector(0, {_top}, 0), 10, 1.4)
+        bramble_leaf({_c} ~ vector(0, {_top}, 0), 10, 1.2)
+        play sound "entity.spider.ambient" with volume 1.4 with pitch 0.9 at {_c}
+        wait 3 ticks
+
+    wait 4 ticks
+
+    # ===== CLEANUP & DAMAGE =====
+    set {_finish} to magma_ok({_p}, {_v}, {_id})
+    magma_end({_p}, {_v}, {_id}, {_props::*})
+
+    if {_finish} is true:
+        wait 1 tick
+        magma_hurt({_v}, 20, {_p})
+        bramble_root({_v}, 2)
+        apply slowness 2 to {_v} for 5 seconds
+        set {_vel} to velocity of {_v}
+        set velocity of {_v} to vector((x of {_f}) * 0.5, (y of {_vel}) + 0.9, (z of {_f}) * 0.5)
+        bramble_burst(location of {_v})
+        bramble_spore(location of {_v}, 12, 1.0)
+        play sound "entity.spider.hiss" with volume 2.4 with pitch 0.5 at location of {_v}
+        play sound "entity.evoker.celebrate" with volume 2.2 with pitch 0.7 at location of {_v}
+
+
+# ---------------- PROTECTION & CLEANUP ----------------
+
+on player stop spectating:
+    if {in.cutscene.%uuid of player%} is true:
+        cancel event
+
+on sneak toggle:
+    if {in.cutscene.%uuid of player%} is true:
+        cancel event
+
+on command:
+    if {in.cutscene.%uuid of player%} is true:
+        cancel event
+
+on quit:
+    set {ult.aura.active.%uuid of player%} to false
+    mc_rig_clear(player)
+    magma_restore(player)
+
+on death of player:
+    # "victim" is the entity that died - the only entity reference that
+    # resolves inside a death event.
+    mc_rig_clear(victim)
+
+on join:
+    set {ult.aura.active.%uuid of player%} to false
+    wait 1 tick
+    magma_restore(player)
+
+on load:
+    if {bramble.domes::*} is set:
+        set {_list::*} to {bramble.domes::*}
+        loop {_list::*}:
+            bramble_dome_clear(loop-value)
+    delete {bramble.rooted::*}
+    loop all players:
+        set {ult.aura.active.%uuid of loop-player%} to false
+        mc_rig_clear(loop-player)
+        magma_restore(loop-player)
+    mc_cleanup_models()
+
+on unload:
+    if {bramble.domes::*} is set:
+        set {_list::*} to {bramble.domes::*}
+        loop {_list::*}:
+            bramble_dome_clear(loop-value)
+    delete {bramble.rooted::*}
+    loop all players:
+        mc_rig_clear(loop-player)
+        magma_restore(loop-player)
+    mc_cleanup_models()
