@@ -109,13 +109,13 @@ Every file of the set prints its **bundle id** when it loads, so the
 console shows exactly which version of which file the server runs:
 
 ```
-[Tokira] 00_tokira_shared.sk loaded (bundle 2026-12-26-b) - 5 swords: magma 91001, gale 91002, venom 91003, brine 91004, bramble 91005
-[Tokira] 00_tokira_worldguard_guard.sk loaded (bundle 2026-12-26-b). /tokiraguard <player> shows what it sees.
-[Tokira] 01_magma_cleaver (2).sk loaded (bundle 2026-12-26-b).
-[Tokira] 02_gale_rapier (1).sk loaded (bundle 2026-12-26-b).
-[Tokira] 03_venom_fang.sk loaded (bundle 2026-12-26-b).
-[Tokira] 06_brine_cutlass.sk loaded (bundle 2026-12-26-b).
-[Tokira] 07_bramble_blade.sk loaded (bundle 2026-12-26-b) - marker 91005.
+[Tokira] 00_tokira_shared.sk loaded (bundle 2026-12-26-c) - 5 swords: magma 91001, gale 91002, venom 91003, brine 91004, bramble 91005
+[Tokira] 00_tokira_worldguard_guard.sk loaded (bundle 2026-12-26-c). /tokiraguard <player> shows what it sees.
+[Tokira] 01_magma_cleaver (2).sk loaded (bundle 2026-12-26-c).
+[Tokira] 02_gale_rapier (1).sk loaded (bundle 2026-12-26-c).
+[Tokira] 03_venom_fang.sk loaded (bundle 2026-12-26-c).
+[Tokira] 06_brine_cutlass.sk loaded (bundle 2026-12-26-c).
+[Tokira] 07_bramble_blade.sk loaded (bundle 2026-12-26-c) - marker 91005.
 ```
 
 * A **missing line** means that file is not loaded (it failed to parse, or
@@ -131,13 +131,13 @@ console shows exactly which version of which file the server runs:
 
 ```
 === TOKIRA FILES ===
-00_tokira_shared.sk            | loaded (bundle 2026-12-26-b)
-00_tokira_worldguard_guard.sk  | loaded (bundle 2026-12-26-b)
-01_magma_cleaver (2).sk        | loaded (bundle 2026-12-26-b)
-02_gale_rapier (1).sk          | loaded (bundle 2026-12-26-b)
-03_venom_fang.sk               | loaded (bundle 2026-12-26-b)
-06_brine_cutlass.sk            | loaded (bundle 2026-12-26-b)
-07_bramble_blade.sk            | loaded (bundle 2026-12-26-b)
+00_tokira_shared.sk            | loaded (bundle 2026-12-26-c)
+00_tokira_worldguard_guard.sk  | loaded (bundle 2026-12-26-c)
+01_magma_cleaver (2).sk        | loaded (bundle 2026-12-26-c)
+02_gale_rapier (1).sk          | loaded (bundle 2026-12-26-c)
+03_venom_fang.sk               | loaded (bundle 2026-12-26-c)
+06_brine_cutlass.sk            | loaded (bundle 2026-12-26-c)
+07_bramble_blade.sk            | loaded (bundle 2026-12-26-c)
 The shared core knows:
   magma_cleaver (marker 91001)
   gale_rapier (marker 91002)
@@ -146,21 +146,32 @@ The shared core knows:
   bramble_blade (marker 91005)
 ```
 
-* `NOT LOADED` means that file is not running: it was never uploaded, it
-  failed to parse, or the **old** version of it is still there.
+* `NOT REPORTED` means that file did not register itself: it is the
+  **old** version (it does not report itself yet), it was never uploaded,
+  or it failed to parse.
 * `bramble_blade (missing)` means the shared core does not know the
   Bramble Blade - that is the plain iron sword.
 
 #### Only the Bramble Blade is broken?
 
 Then only **two** files have to be replaced - the shared core and the
-Bramble Blade. The shared core owns the marker table, so it is the file
-that has to know the new sword; the other five files are unaffected by it.
+Bramble Blade:
 
 ```
 00_tokira_shared.sk
 07_bramble_blade.sk
 ```
+
+* The shared core owns the marker table, so it is the file that has to
+  know the new sword. Without it the sword comes out as a plain iron
+  sword.
+* The Bramble Blade brings the parse fixes, the marker check of the give
+  command and the report of the live files.
+* The other five files are **not** needed for the Bramble: the shared
+  core did not change a single helper, so the older versions of the other
+  five keep working with it. They are only one reporting line behind -
+  until they are uploaded as well, `/tokirastatus` shows them as
+  `NOT REPORTED`.
 
 
 You upload **exactly seven files** - the seven `.sk` scripts. The `tools/`

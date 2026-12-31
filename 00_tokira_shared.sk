@@ -661,7 +661,7 @@ on load:
     #  every other file writes its flag AFTER this line - a file that
     #  fails to parse or was never uploaded leaves its flag unset.
     delete {tokira::loaded::*}
-    set {tokira::loaded::shared} to "2026-12-26-b"
+    set {tokira::loaded::shared} to "2026-12-26-c"
     #  A self check: the five markers have to exist and they have to be
     #  different from each other.  If somebody edits this file by hand and
     #  drops a branch, the console says so instead of the server quietly
@@ -701,7 +701,7 @@ on load:
         send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
     if {_m5} is {_m4}:
         send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
-    send "&7[Tokira] 00_tokira_shared.sk loaded (bundle 2026-12-26-b) - 5 swords: magma 91001, gale 91002, venom 91003, brine 91004, bramble 91005" to console
+    send "&7[Tokira] 00_tokira_shared.sk loaded (bundle 2026-12-26-c) - 5 swords: magma 91001, gale 91002, venom 91003, brine 91004, bramble 91005" to console
 
 
 # =============================================================================
@@ -1089,7 +1089,10 @@ command /tokirastatus:
             if {_bundle} is set:
                 send "&7%{_file}% &8| &aloaded &7(bundle %{_bundle}%)" to sender
             else:
-                send "&7%{_file}% &8| &cNOT LOADED" to sender
+                #  A file that was not updated yet does not report itself
+                #  either, so this means "old version OR not uploaded" -
+                #  not "broken".
+                send "&7%{_file}% &8| &cNOT REPORTED &8(old version or not uploaded)" to sender
         send "&7The shared core knows:" to sender
         set {_known::*} to "magma_cleaver", "gale_rapier", "venom_fang", "brine_cutlass", "bramble_blade"
         loop {_known::*}:

@@ -782,8 +782,8 @@ on load:
     loop {venom.pools::*}:
         venom_clear_pool(loop-value)
     delete {venom.pools::*}
-    set {tokira::loaded::venom_fang} to "2026-12-26-b"
-    send "&7[Tokira] 03_venom_fang.sk loaded (bundle 2026-12-26-b)." to console
+    set {tokira::loaded::venom_fang} to "2026-12-26-c"
+    send "&7[Tokira] 03_venom_fang.sk loaded (bundle 2026-12-26-c)." to console
 
 on unload:
     loop all players:
