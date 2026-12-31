@@ -1058,8 +1058,8 @@ command /tokira <text> <player>:
 
 
 # One shop entry for one sword.  Returns the id of the next free entry.
-local function tokira_shop_entry(sid: text, price: number, next: number) :: number:
-    set {_id} to {_next}
+local function tokira_shop_entry(sid: text, price: number, nid: number) :: number:
+    set {_id} to {_nid}
     set {easyshop::entry::%{_id}%::item} to tokira_sword_item({_sid})
     set {easyshop::entry::%{_id}%::price} to {_price}
     set {easyshop::entry::%{_id}%::amount} to 1
@@ -1071,8 +1071,12 @@ local function tokira_shop_entry(sid: text, price: number, next: number) :: numb
 
 command /tokirashop <number>:
     usage: /tokirashop <price>
-    executable by: operators only
+    executable by: players and console
     trigger:
+        if sender is a player:
+            if sender is not op:
+                send "&cOnly operators can use this command." to sender
+                stop
         if {easyshop::config::title} is not set:
             send "&cThe EasyShop is not loaded - there is nothing to install into." to sender
             stop
