@@ -1,0 +1,156 @@
+# =============================================================================
+#  00 - TOKIRA WORLDGUARD GUARD
+#  Platform : Paper 26.3 | Skript 2.12+ | WorldGuard
+#
+#  Switches the four Tokira sword abilities OFF inside the WorldGuard
+#  regions.  This file does NOT touch the ability scripts - it blocks them.
+#
+#  WHY THE FILE NAME MATTERS
+#  ------------------------------------------------------------------
+#  Skript loads the scripts of a folder in the alphabetical order of their
+#  file names and it registers the handlers of an event in that order too.
+#  Inside ONE event priority the handler that was registered FIRST runs
+#  first.  This file therefore has to load BEFORE the four sword files
+#  (01_..., 02_..., 03_..., 06_...) - otherwise the ability handler would
+#  run before this one and the ability would start before it is blocked.
+#  The name "00_..." guarantees that.
+#
+#  HOW IT BLOCKS
+#  ------------------------------------------------------------------
+#  Every ability of the four swords starts with one of these events:
+#
+#      on left click:          the primary ability
+#      on right click:         the secondary ability
+#      on swap hand items:     the ultimate
+#
+#  Skript keeps one Bukkit listener per event priority and calls them from
+#  LOWEST to MONITOR.  The ability scripts run at the default priority
+#  (NORMAL), so this guard runs FIRST:
+#
+#      on left click with priority lowest:
+#
+#  When the event is cancelled here, the ability scripts skip their
+#  handlers: Skript only runs the handler of an already cancelled event
+#  when the script asks for it explicitly ("on cancelled ..."), and the
+#  default is not to.  "cancel event" also sets useItemInHand(DENY), so the
+#  click does not go on at all.
+#
+#  WHAT IS BLOCKED
+#  ------------------------------------------------------------------
+#  Only the abilities.  A normal attack, a normal item use and the rest of
+#  the game keep working exactly as before.
+#
+#  The guard mirrors the preconditions of the abilities, so it never
+#  touches anything else:
+#
+#      * the player is sneaking                - the ability key
+#      * the player holds a real Tokira sword  - marker backed identity
+#      * the player stands in a WorldGuard region
+#
+#  REQUIRES WorldGuard.  The regions come from Skript's WorldGuard hook
+#  ("regions at <location>").  Without WorldGuard the expression does not
+#  exist, this file cannot be parsed and the five other files are not
+#  affected by that.
+#
+#  THE OPERATOR TOOLS
+#  ------------------------------------------------------------------
+#      /tokiraguard <player>      a report: what the guard sees right now
+#      /tokiraguard <player> off  switch the guard off
+#      /tokiraguard <player> on   switch the guard on again
+# =============================================================================
+
+
+# TRUE when the player stands inside a WorldGuard region.
+function tokira_in_region(p: player) :: boolean:
+    loop regions at location of {_p}:
+        return true
+    return false
+
+
+# The primary ability - Shift + Left-Click.
+on left click with priority lowest:
+    if {tokira.guard.disabled} is set:
+        stop
+    player is sneaking
+    tokira_sword_id(player) is not ""
+    tokira_in_region(player) is true
+    cancel event
+    send action bar "&cThe sword abilities are off in this WorldGuard region." to player
+    tokira_guard_log(player)
+
+
+# The secondary ability - Shift + Right-Click.
+on right click with priority lowest:
+    if {tokira.guard.disabled} is set:
+        stop
+    player is sneaking
+    tokira_sword_id(player) is not ""
+    tokira_in_region(player) is true
+    cancel event
+    send action bar "&cThe sword abilities are off in this WorldGuard region." to player
+    tokira_guard_log(player)
+
+
+# The ultimate - Shift + F.
+on swap hand items with priority lowest:
+    if {tokira.guard.disabled} is set:
+        stop
+    player is sneaking
+    tokira_sword_id(player) is not ""
+    tokira_in_region(player) is true
+    cancel event
+    send action bar "&cThe sword abilities are off in this WorldGuard region." to player
+    tokira_guard_log(player)
+
+
+# Writes one line into the console, at most every 10 seconds per player.
+# That is the proof that the guard really fires.
+function tokira_guard_log(p: player):
+    if {tokira.guard.log.%uuid of {_p}%} is set:
+        if now is less than {tokira.guard.log.%uuid of {_p}%} + 10 seconds:
+            stop
+    set {tokira.guard.log.%uuid of {_p}%} to now
+    send "&7[Tokira] blocked an ability of %{_p}% at %location of {_p}%" to console
+
+
+# The report and the switch of the operator.
+command /tokiraguard <player> [<text>]:
+    usage: /tokiraguard <player> [on|off]
+    executable by: players and console
+    trigger:
+        if sender is a player:
+            if sender is not op:
+                send "&cOnly operators can use this command." to sender
+                stop
+        if arg-2 is "off":
+            set {tokira.guard.disabled} to true
+            send "&eThe Tokira guard is switched OFF." to sender
+            stop
+        if arg-2 is "on":
+            delete {tokira.guard.disabled}
+            send "&aThe Tokira guard is switched ON." to sender
+            stop
+        set {_p} to arg-1
+        if {_p} is not online:
+            send "&cThat player is not online." to sender
+            stop
+        send "&6=== TOKIRA GUARD REPORT: %{_p}% ===" to sender
+        if {tokira.guard.disabled} is set:
+            send "&7guard state: &cOFF" to sender
+        else:
+            send "&7guard state: &aON" to sender
+        send "&7sword in the main hand: &f%tokira_sword_id({_p})%" to sender
+        if {_p} is sneaking:
+            send "&7sneaking: &aYES" to sender
+        else:
+            send "&7sneaking: &cNO" to sender
+        send "&7position: &f%location of {_p}%" to sender
+        send "&7WorldGuard regions here: &f%regions at location of {_p}%" to sender
+        if tokira_in_region({_p}) is true:
+            send "&7verdict: &athe ability is BLOCKED here" to sender
+        else:
+            send "&7verdict: &cthe ability would WORK here (no region)" to sender
+
+
+on load:
+    send "&7[Tokira] WorldGuard guard loaded. /tokiraguard <player> shows what it sees." to console

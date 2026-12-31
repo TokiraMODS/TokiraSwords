@@ -13,7 +13,7 @@ partial reload breaks the whole set.
 | `02_gale_rapier (1).sk` | Gale Rapier (Common) - 29 part native block display rig |
 | `03_venom_fang.sk` | Venom Fang (Common) - 29 part native block display rig, poison pools |
 | `06_brine_cutlass.sk` | Brine Cutlass (Uncommon) - 29 part native block display rig |
-| `08_tokira_worldguard_guard.sk` | WorldGuard guard - switches the three abilities off inside every WorldGuard region (needs WorldGuard) |
+| `00_tokira_worldguard_guard.sk` | WorldGuard guard - switches the three abilities off inside every WorldGuard region (needs WorldGuard) |
 
 ### Why the shared library is its own file
 
@@ -81,16 +81,24 @@ server never needs them.
 | `02_gale_rapier (1).sk` | `tools/lint_skript_structure.py` |
 | `03_venom_fang.sk` | `tools/deploy_tokira.py` |
 | `06_brine_cutlass.sk` | `README.md`, `DEPLOYMENT.md` |
-| `08_tokira_worldguard_guard.sk` | |
+| `00_tokira_worldguard_guard.sk` | |
 | | `custom_swords_abilities_and_cooldowns-v2.txt` |
 
 Server side you need **Skript 2.12+** and **SkBee**. Nothing else -
 DisplayEntityUtils and PacketEvents are not used any more.
 
-`08_tokira_worldguard_guard.sk` additionally needs **WorldGuard**. It uses
+`00_tokira_worldguard_guard.sk` additionally needs **WorldGuard**. It uses
 Skript's WorldGuard hook (`regions at <location>`) and therefore only loads
 when WorldGuard is installed. Without WorldGuard the five other files are
 unaffected.
+
+> **The `00_` prefix is not decoration.** Skript loads the scripts of a
+> folder in the alphabetical order of their file names and registers the
+> handlers of an event in that order. Inside one event priority the
+> handler that was registered first runs first. The guard therefore has to
+> load **before** the four sword files, otherwise an ability handler could
+> run before the guard and start the ability before it is blocked. Keep the
+> name as it is.
 
 1. Copy all six `.sk` files into the Skript scripts folder.
 2. Disable stale or duplicate copies by **renaming** them with a leading `-`
@@ -146,6 +154,8 @@ currently be accepted. Use it to verify the ultimate path.
 | 15a | The guard does not leak | leave the region: all three abilities must work again |
 | 15b | The guard does not block ordinary items | inside the region, a normal attack and a normal item use must still work |
 | 15c | The guard does not touch forged swords | inside the region, an ordinary (renamed) sword must stay powerless anyway |
+| 15d | The guard really fires | the console writes `[Tokira] blocked an ability of <player> at <position>` every time an ability is blocked |
+| 15e | The report | `/tokiraguard <player>` prints the WorldGuard regions at that position, the sword in the main hand and the verdict (`BLOCKED` / `would WORK`) |
 
 ### The sword marker
 

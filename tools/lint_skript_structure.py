@@ -37,10 +37,10 @@ DEFAULT_ROOT = os.path.dirname(HERE)
 
 SCRIPT_SET = [
     "00_tokira_shared.sk",
+    "00_tokira_worldguard_guard.sk",
     "01_magma_cleaver (2).sk",
     "02_gale_rapier (1).sk",
     "03_venom_fang.sk",
-    "08_tokira_worldguard_guard.sk",
     "06_brine_cutlass.sk",
 ]
 

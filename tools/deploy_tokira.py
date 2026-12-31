@@ -9,7 +9,7 @@ The set is six files that have to live on the server TOGETHER:
     01_magma_cleaver (2).sk    Magma Cleaver
     02_gale_rapier (1).sk      Gale Rapier
     03_venom_fang.sk           Venom Fang
-    08_tokira_worldguard_guard.sk  WorldGuard guard (blocks the abilities)
+    00_tokira_worldguard_guard.sk  WorldGuard guard (blocks the abilities)
     06_brine_cutlass.sk        Brine Cutlass
 
 Why "together" matters: Skript registers a plain `function` in the GLOBAL

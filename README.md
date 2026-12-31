@@ -85,11 +85,17 @@ Every authentic sword now carries a **stable marker** in its
 
 ## No abilities inside WorldGuard regions
 
-`08_tokira_worldguard_guard.sk` switches the three abilities off while a
+`00_tokira_worldguard_guard.sk` switches the three abilities off while a
 player stands inside a WorldGuard region. It is a **separate file** - the
 ability scripts are not touched at all.
 
 There is nothing to set up: every WorldGuard region is a guarded area.
+
+**The file name is part of the trick.** Skript loads the scripts of a
+folder in the alphabetical order of their file names and registers the
+handlers of an event in that order. Inside one event priority the handler
+that was registered first runs first, so the guard has to load **before**
+the four sword files - hence the `00_` prefix.
 
 The guard works by cancelling the click events with the **lowest** event
 priority:
@@ -115,6 +121,18 @@ real marker backed Tokira sword), so it never touches anything else:
 
 The file needs WorldGuard, because the region list comes from Skript's
 WorldGuard hook (`regions at <location>`).
+
+### Checking the guard
+
+```
+/tokiraguard <player>      a report: regions, sword, position, verdict
+/tokiraguard <player> off  switch the guard off
+/tokiraguard <player> on   switch the guard on again
+```
+
+Every time the guard blocks an ability it writes one line into the console
+(`[Tokira] blocked an ability of ...`), at most every 10 seconds per
+player. If that line never appears, the guard never fired.
 
 ## Damage
 

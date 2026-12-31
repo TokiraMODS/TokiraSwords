@@ -55,15 +55,15 @@ DEFAULT_ROOT = os.path.dirname(HERE)
 # the reports are comparable between runs.
 SCRIPT_SET = [
     "00_tokira_shared.sk",
+    "00_tokira_worldguard_guard.sk",
     "01_magma_cleaver (2).sk",
     "02_gale_rapier (1).sk",
     "03_venom_fang.sk",
-    "08_tokira_worldguard_guard.sk",
     "06_brine_cutlass.sk",
 ]
 
 # The four scripts that own the abilities.  The gameplay invariants of the
-# strict mode apply to THESE scripts only - 08_tokira_worldguard_guard.sk is
+# strict mode apply to THESE scripts only - 00_tokira_worldguard_guard.sk is
 # a guard that blocks the abilities, not an ability itself.
 SWORD_SCRIPT_SET = [
     "01_magma_cleaver (2).sk",
