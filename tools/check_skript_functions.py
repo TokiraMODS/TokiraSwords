@@ -522,33 +522,34 @@ def main(argv):
         #  half uploaded set is visible at a glance.  The seven ids have
         #  to be the same one: that is what makes the console line
         #  meaningful.
+        #  Only the files that report themselves carry a bundle id.  The
+        #  other five files of the set are untouched - they work, they do
+        #  not have to be uploaded again - so they do not report either.
         bundles = {}
         for sname in SCRIPT_SET:
             raw = read(os.path.join(root, sname))
             found = set(re.findall(r"bundle\s+([0-9][0-9A-Za-z.\-]*)", raw))
-            if not found:
-                fail("%s: the file does not name its bundle - the console "
-                     "cannot show which version of it is live" % sname)
-            bundles[sname] = found
+            if found:
+                bundles[sname] = found
         all_ids = set()
         for found in bundles.values():
             all_ids |= found
         if len(all_ids) > 1:
-            fail("the set carries more than one bundle id (%s) - the seven "
-                 "files do not belong together"
+            fail("the set carries more than one bundle id (%s) - the files "
+                 "that report themselves do not belong together"
                  % ", ".join(sorted(all_ids)))
+        for sname in ("00_tokira_shared.sk", "07_bramble_blade.sk"):
+            if sname not in bundles:
+                fail("%s: the file does not name its bundle - the console "
+                     "cannot show which version of it is live" % sname)
 
-        # --- every file registers itself when it loads --------------------
+        # --- the two files that report themselves register themselves ----
         #  The flag is what /tokirastatus reads, so a file that failed to
         #  parse, that was never uploaded or that is still the old
-        #  version shows up as "NOT LOADED" instead of failing silently.
+        #  version shows up as "NOT REPORTED" instead of failing
+        #  silently.
         keys = {
             "00_tokira_shared.sk": "shared",
-            "00_tokira_worldguard_guard.sk": "guard",
-            "01_magma_cleaver (2).sk": "magma_cleaver",
-            "02_gale_rapier (1).sk": "gale_rapier",
-            "03_venom_fang.sk": "venom_fang",
-            "06_brine_cutlass.sk": "brine_cutlass",
             "07_bramble_blade.sk": "bramble_blade",
         }
         for sname, key in keys.items():

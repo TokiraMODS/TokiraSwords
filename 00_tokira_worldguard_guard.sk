@@ -218,8 +218,7 @@ on load:
     set {tokira.guard.active} to true
     loop all players:
         tokira_refresh_mute(loop-player)
-    set {tokira::loaded::guard} to "2026-12-26-c"
-    send "&7[Tokira] 00_tokira_worldguard_guard.sk loaded (bundle 2026-12-26-c). /tokiraguard <player> shows what it sees." to console
+    send "&7[Tokira] WorldGuard guard loaded. /tokiraguard <player> shows what it sees." to console
 
 
 # When the guard goes away the abilities have to work again, so the

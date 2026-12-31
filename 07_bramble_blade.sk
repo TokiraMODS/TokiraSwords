@@ -103,9 +103,9 @@ command /brambleblade <text> <player>:
 #  0.  The check is therefore decisive - it does not depend on the order
 #  in which the files are loaded.
 on load:
-    set {tokira::loaded::bramble_blade} to "2026-12-26-c"
+    set {tokira::loaded::bramble_blade} to "2026-12-26-d"
     if tokira_marker("bramble_blade") is 91005:
-        send "&7[Tokira] 07_bramble_blade.sk loaded (bundle 2026-12-26-c) - marker 91005." to console
+        send "&7[Tokira] 07_bramble_blade.sk loaded (bundle 2026-12-26-d) - marker 91005." to console
     else:
         send "&c[Tokira] 07_bramble_blade.sk loaded, but 00_tokira_shared.sk does NOT know the Bramble Blade - re-upload it. Until then the sword comes out as a plain iron sword." to console
 

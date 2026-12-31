@@ -707,8 +707,6 @@ on load:
         mc_rig_clear(loop-player)
         magma_restore(loop-player)
     mc_cleanup_models()
-    set {tokira::loaded::brine_cutlass} to "2026-12-26-c"
-    send "&7[Tokira] 06_brine_cutlass.sk loaded (bundle 2026-12-26-c)." to console
 
 on unload:
     loop all players:

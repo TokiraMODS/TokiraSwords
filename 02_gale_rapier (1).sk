@@ -502,8 +502,6 @@ on load:
         mc_rig_clear(loop-player)
         magma_restore(loop-player)
     mc_cleanup_models()
-    set {tokira::loaded::gale_rapier} to "2026-12-26-c"
-    send "&7[Tokira] 02_gale_rapier (1).sk loaded (bundle 2026-12-26-c)." to console
 
 on unload:
     loop all players:

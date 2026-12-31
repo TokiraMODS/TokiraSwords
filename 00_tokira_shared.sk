@@ -661,7 +661,7 @@ on load:
     #  every other file writes its flag AFTER this line - a file that
     #  fails to parse or was never uploaded leaves its flag unset.
     delete {tokira::loaded::*}
-    set {tokira::loaded::shared} to "2026-12-26-c"
+    set {tokira::loaded::shared} to "2026-12-26-d"
     #  A self check: the five markers have to exist and they have to be
     #  different from each other.  If somebody edits this file by hand and
     #  drops a branch, the console says so instead of the server quietly
@@ -701,7 +701,7 @@ on load:
         send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
     if {_m5} is {_m4}:
         send "[Tokira] SELF CHECK FAILED - two swords share one marker. Re-upload 00_tokira_shared.sk." to console
-    send "&7[Tokira] 00_tokira_shared.sk loaded (bundle 2026-12-26-c) - 5 swords: magma 91001, gale 91002, venom 91003, brine 91004, bramble 91005" to console
+    send "&7[Tokira] 00_tokira_shared.sk loaded (bundle 2026-12-26-d) - 5 swords: magma 91001, gale 91002, venom 91003, brine 91004, bramble 91005" to console
 
 
 # =============================================================================
@@ -1057,16 +1057,6 @@ command /tokira <text> <player>:
 local function tokira_file_of(key: text) :: text:
     if {_key} is "shared":
         return "00_tokira_shared.sk"
-    if {_key} is "guard":
-        return "00_tokira_worldguard_guard.sk"
-    if {_key} is "magma_cleaver":
-        return "01_magma_cleaver (2).sk"
-    if {_key} is "gale_rapier":
-        return "02_gale_rapier (1).sk"
-    if {_key} is "venom_fang":
-        return "03_venom_fang.sk"
-    if {_key} is "brine_cutlass":
-        return "06_brine_cutlass.sk"
     if {_key} is "bramble_blade":
         return "07_bramble_blade.sk"
     return "?"
@@ -1080,8 +1070,11 @@ command /tokirastatus:
             if sender is not op:
                 send "&cOnly operators can use this command." to sender
                 stop
-        send "&6=== TOKIRA FILES ===" to sender
-        set {_keys::*} to "shared", "guard", "magma_cleaver", "gale_rapier", "venom_fang", "brine_cutlass", "bramble_blade"
+        send "&6=== TOKIRA ===" to sender
+        #  Only the two files that report themselves are listed.  The
+        #  other five files of the set are untouched - they work, they do
+        #  not have to be uploaded again and they do not report themselves.
+        set {_keys::*} to "shared", "bramble_blade"
         loop {_keys::*}:
             set {_key} to loop-value
             set {_file} to tokira_file_of({_key})

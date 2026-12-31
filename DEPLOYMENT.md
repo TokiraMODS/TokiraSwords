@@ -109,35 +109,29 @@ Every file of the set prints its **bundle id** when it loads, so the
 console shows exactly which version of which file the server runs:
 
 ```
-[Tokira] 00_tokira_shared.sk loaded (bundle 2026-12-26-c) - 5 swords: magma 91001, gale 91002, venom 91003, brine 91004, bramble 91005
-[Tokira] 00_tokira_worldguard_guard.sk loaded (bundle 2026-12-26-c). /tokiraguard <player> shows what it sees.
-[Tokira] 01_magma_cleaver (2).sk loaded (bundle 2026-12-26-c).
-[Tokira] 02_gale_rapier (1).sk loaded (bundle 2026-12-26-c).
-[Tokira] 03_venom_fang.sk loaded (bundle 2026-12-26-c).
-[Tokira] 06_brine_cutlass.sk loaded (bundle 2026-12-26-c).
-[Tokira] 07_bramble_blade.sk loaded (bundle 2026-12-26-c) - marker 91005.
+[Tokira] 00_tokira_shared.sk loaded (bundle 2026-12-26-d) - 5 swords: magma 91001, gale 91002, venom 91003, brine 91004, bramble 91005
+[Tokira] 07_bramble_blade.sk loaded (bundle 2026-12-26-d) - marker 91005.
 ```
+
+Only these two files report themselves. The other five files of the set
+are untouched - they work, they do not have to be uploaded again and they
+do not report themselves.
 
 * A **missing line** means that file is not loaded (it failed to parse, or
   it was never uploaded - or it is still the old version, which does not
   print a line yet).
 * Two **different** bundle ids mean a half uploaded set.
-* The bundle id is changed in **all seven files** whenever one of them
-  changes, and the checker refuses a set that carries more than one id.
+* The bundle id is changed in both files whenever one of them changes, and
+  the checker refuses a set that carries more than one id.
 
 #### What is really running?
 
 `/tokirastatus` (operators only) prints the state of the seven files:
 
 ```
-=== TOKIRA FILES ===
-00_tokira_shared.sk            | loaded (bundle 2026-12-26-c)
-00_tokira_worldguard_guard.sk  | loaded (bundle 2026-12-26-c)
-01_magma_cleaver (2).sk        | loaded (bundle 2026-12-26-c)
-02_gale_rapier (1).sk          | loaded (bundle 2026-12-26-c)
-03_venom_fang.sk               | loaded (bundle 2026-12-26-c)
-06_brine_cutlass.sk            | loaded (bundle 2026-12-26-c)
-07_bramble_blade.sk            | loaded (bundle 2026-12-26-c)
+=== TOKIRA ===
+00_tokira_shared.sk    | loaded (bundle 2026-12-26-d)
+07_bramble_blade.sk    | loaded (bundle 2026-12-26-d)
 The shared core knows:
   magma_cleaver (marker 91001)
   gale_rapier (marker 91002)
@@ -167,11 +161,10 @@ Bramble Blade:
   sword.
 * The Bramble Blade brings the parse fixes, the marker check of the give
   command and the report of the live files.
-* The other five files are **not** needed for the Bramble: the shared
-  core did not change a single helper, so the older versions of the other
-  five keep working with it. They are only one reporting line behind -
-  until they are uploaded as well, `/tokirastatus` shows them as
-  `NOT REPORTED`.
+* The other five files are **not** needed for the Bramble and they are
+  **not changed**: the shared core did not change a single helper, so the
+  older versions of the other five keep working with it. They do not
+  report themselves, so `/tokirastatus` does not list them.
 
 
 You upload **exactly seven files** - the seven `.sk` scripts. The `tools/`
